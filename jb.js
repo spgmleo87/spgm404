@@ -28,7 +28,7 @@ function showNotice(text) {
 function showRetry() {
   if (retryShown) return;
   retryShown = true;
-  showNotice("exploit failed - please retry (reopen browser)");
+  showNotice("SPGM exploit failed - please retry (reopen browser)");
 }
 
 const WATCHDOG_MS = 45000;
@@ -243,7 +243,7 @@ function finishUI(ok, ran) {
   const m = document.getElementById("msg");
   if (m)
     m.textContent = ok
-      ? "DONE"
+      ? "SPGM READY"
       : ran
         ? "Restart your console"
         : "Refresh the page and run again";
@@ -405,7 +405,7 @@ let mainMf = null,
        come up in WebKit and then write foreign addresses into the kernel --
        so it is refused here, before anything is touched. */
     const SUPPORTED = ["14.04", "14.02", "14.00", "13.52", "13.50", "13.04", "13.02",
-               "13.00", "12.52", "12.50", "12.02", "12.00"];
+                   "13.00", "12.52", "12.50", "12.02", "12.00"];
     if (params.get("afterglow") && SUPPORTED.indexOf(fwKey) < 0) {
       mark("FW-UNSUPPORTED", fwKey + " -- this build has a kernel stage for "
            + SUPPORTED.join(", ") + " only");
@@ -927,7 +927,7 @@ let mainMf = null,
           agOk = !!(await ag.runAfterglow(agCtx));
         }
       } catch (agError) {
-        mark("AG-FAIL", agError && agError.message ? agError.message : String(agError));
+        mark("SPGM-FAIL", agError && agError.message ? agError.message : String(agError));
       }
       finishUI(agOk, agRan);
       // Swap the address out. The browser restores the last one after a
@@ -943,7 +943,7 @@ let mainMf = null,
       // afterwards -- afterglow IS the kernel stage, not a prelude to one.
       return;
     }
-    mark("JB-END", "afterglow is the kernel stage -- without afterglow= nothing runs here");
+    mark("JB-END", "SPGM kernel stage required -- nothing runs here");
     try { if (mainArmed && mainMf && mainOrig && p) { p.write8(mainMf, mainOrig); mainArmed = false; } } catch (e) {}
     try { finishUI(false); } catch (e) {}
   } catch (eOuter) {
