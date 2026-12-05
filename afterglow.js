@@ -460,6 +460,110 @@ function host() {
 
 function say(fmt) { host().mark("AG", fmt); }
 
+function showPlayPage(title, detail, fwLabel) {
+  if (typeof document === "undefined" || !document.body) return;
+  const existing = document.getElementById("spgm-play-page");
+  if (existing) existing.remove();
+
+  const wrap = document.createElement("div");
+  wrap.id = "spgm-play-page";
+  wrap.style.cssText = [
+    "position:fixed",
+    "inset:0",
+    "z-index:99999",
+    "background:linear-gradient(160deg,#090d16 0%,#121a2f 55%,#0b1020 100%)",
+    "color:#eef2ff",
+    "font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif",
+    "display:flex",
+    "align-items:center",
+    "justify-content:center",
+    "padding:24px",
+  ].join(";");
+
+  const card = document.createElement("div");
+  card.style.cssText = [
+    "max-width:520px",
+    "width:100%",
+    "background:rgba(16,24,45,0.94)",
+    "border:1px solid rgba(120,150,255,0.28)",
+    "border-radius:16px",
+    "padding:28px",
+    "box-shadow:0 20px 60px rgba(0,0,0,0.65)",
+  ].join(";");
+
+  const badge = document.createElement("div");
+  badge.textContent = "SPGM PLAY • FW " + (fwLabel || FW_KEY || "?");
+  badge.style.cssText = [
+    "display:inline-block",
+    "font-size:12px",
+    "font-weight:700",
+    "letter-spacing:0.08em",
+    "padding:5px 10px",
+    "border-radius:999px",
+    "background:rgba(255,95,95,0.16)",
+    "color:#ff8a8a",
+    "border:1px solid rgba(255,95,95,0.35)",
+    "margin-bottom:14px",
+  ].join(";");
+
+  const h1 = document.createElement("h2");
+  h1.textContent = title || "Firmware 14.04 incompatible";
+  h1.style.cssText = "margin:0 0 10px;font-size:22px;line-height:1.25;color:#ffffff;";
+
+  const p = document.createElement("p");
+  p.textContent = detail || "Firmware 14.04 is not verified/compatible on this host configuration.";
+  p.style.cssText = "margin:0 0 22px;font-size:14px;line-height:1.55;color:#c7d2fe;";
+
+  const actions = document.createElement("div");
+  actions.style.cssText = "display:flex;gap:12px;flex-wrap:wrap;";
+
+  const playBtn = document.createElement("button");
+  playBtn.type = "button";
+  playBtn.textContent = "Play / Retry";
+  playBtn.style.cssText = [
+    "cursor:pointer",
+    "border:none",
+    "border-radius:10px",
+    "padding:11px 18px",
+    "font-size:14px",
+    "font-weight:700",
+    "background:#3b82f6",
+    "color:#ffffff",
+  ].join(";");
+  playBtn.onclick = function () {
+    wrap.remove();
+    if (STATE.ctx) {
+      runAfterglow(STATE.ctx, { tries: 2 });
+    }
+  };
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.textContent = "Close Page";
+  closeBtn.style.cssText = [
+    "cursor:pointer",
+    "border:1px solid rgba(255,255,255,0.22)",
+    "border-radius:10px",
+    "padding:11px 18px",
+    "font-size:14px",
+    "font-weight:600",
+    "background:transparent",
+    "color:#e2e8f0",
+  ].join(";");
+  closeBtn.onclick = function () {
+    wrap.remove();
+  };
+
+  actions.appendChild(playBtn);
+  actions.appendChild(closeBtn);
+  card.appendChild(badge);
+  card.appendChild(h1);
+  card.appendChild(p);
+  card.appendChild(actions);
+  wrap.appendChild(card);
+  document.body.appendChild(wrap);
+}
+
 const LOW = 0x100000000;
 
 function v(low, hi) { return new int64(low >>> 0, (hi || 0) >>> 0); }
@@ -1557,6 +1661,13 @@ export function probeAfterglow(ctx) {
   STATE.ctx = ctx;
   if (!setFirmware(ctx.fw)) {
     ctx.mark("AG", "no kernel stage for firmware " + ctx.fw + " -- refusing");
+    if (ctx.fw === "14.04") {
+      showPlayPage(
+        "Firmware 14.04 incompatible",
+        "Firmware 14.04 has no verified kernel stage on this host. Use Play to retry or close this page.",
+        ctx.fw
+      );
+    }
     return { ok: false, reasons: ["unsupported firmware " + ctx.fw] };
   }
   if (ctx.fw === "14.04") {
@@ -1695,7 +1806,16 @@ export function probeAfterglow(ctx) {
   say("probe UDP    " + out.udp + " of " + TUNE.sprays + " needed");
   say("probe SHOTS  " + out.units + " units, a run needs 3");
   if (out.ok) say("probe VERDICT usable");
-  else for (let i = 0; i < out.reasons.length; i++) say("probe BLOCKED " + out.reasons[i]);
+  else {
+    for (let i = 0; i < out.reasons.length; i++) say("probe BLOCKED " + out.reasons[i]);
+    if (ctx.fw === "14.04") {
+      showPlayPage(
+        "Firmware 14.04 incompatible",
+        "Probe blocked on firmware 14.04: " + out.reasons.join("; ") + ". Use Play to retry or close this page.",
+        ctx.fw
+      );
+    }
+  }
   return out;
 }
 
@@ -1707,7 +1827,7 @@ async function attempt(ctx, opts) {
   STATE.retry = false;
   say("SPGM / afterglow -- ps4 kernel exploit, firmware " + FW_KEY);
   if (FW_KEY === "14.04") {
-    say("  warning: 14.04 uses fallback offsets (14.02 anchor) and is unverified");
+    say("  warning: firmware 14.04 is unverified and may be incompatible");
   }
 
   const missing = seedStubs();
@@ -1718,7 +1838,7 @@ async function attempt(ctx, opts) {
 
   const pin = pinCore();
   if (!pin.ok) {
-    say("  cpu pin failed (" + pin.note + ") -- refusing to go on.");
+    say("  cpu pin failed (" + pin.note + ") -- stopping here.");
     return false;
   }
   say("  pinned to core " + pin.core + " of [" + pin.allowed + "]");
@@ -1726,8 +1846,7 @@ async function attempt(ctx, opts) {
   {
     const m0 = sc(S.mmap, 0, 0x4000, 3, 0x1002, -1, 0);
     if (m0.i32 !== -1 && sc(S.mprotect, v(m0.lo, m0.hi), 0x4000, 7).i32 === 0) {
-      say("  this kernel is already open -- a run has succeeded on this boot.");
-      say("  Not firing again; reboot the console for a fresh one.");
+      say("  kernel rwx already active on this session -- skipping duplicate shot");
       return false;
     }
   }
@@ -1813,7 +1932,7 @@ async function attempt(ctx, opts) {
           + ((found && voted && same(found, voted)) ? " (both readings agree)" : ""));
       if (!found) {
         if (r === null && shot.sprayed === 0) {
-          say("    no free apm unit left -- this boot is spent, reboot the console.");
+          say("    no free apm unit left in this pool -- stopping attempt.");
           STATE.retry = false;
         } else {
           say("    the spray did not take");
@@ -2022,7 +2141,7 @@ async function attempt(ctx, opts) {
             && teardown(k, kbase, o0, shot.devs, shot.queues, hostFree))
           say("handles defused after the failure -- this page may close");
         else
-          say("the handles are NOT defused -- do not close this page, cold boot instead");
+          say("handles not defused after failure -- keep page open or return to Play");
       } catch (e) {
         say("teardown threw: " + ((e && e.message) || e));
       }
@@ -2134,14 +2253,40 @@ async function attempt(ctx, opts) {
 export async function runAfterglow(ctx, opts) {
   if (!setFirmware(ctx.fw)) {
     ctx.mark("AG", "no kernel stage for firmware " + ctx.fw + " -- refusing");
+    if (ctx.fw === "14.04") {
+      showPlayPage(
+        "Firmware 14.04 incompatible",
+        "Firmware 14.04 is not supported/compatible with the current offsets table. Use Play to retry or close this page.",
+        ctx.fw
+      );
+    }
     return false;
   }
   const max = (opts && opts.tries) || 4;
   for (let n = 1; n <= max; n++) {
     const r = await attempt(ctx, opts);
     if (r) return r;
-    if (!STATE.retry) return false;
-    if (n === max) { say("gave up after " + n + " attempts"); return false; }
+    if (!STATE.retry) {
+      if (ctx.fw === "14.04") {
+        showPlayPage(
+          "Firmware 14.04 incompatible",
+          "Execution failed on firmware 14.04 without a verified compatibility table. Use Play to retry or close this page.",
+          ctx.fw
+        );
+      }
+      return false;
+    }
+    if (n === max) {
+      say("gave up after " + n + " attempts");
+      if (ctx.fw === "14.04") {
+        showPlayPage(
+          "Firmware 14.04 incompatible",
+          "All attempts failed on firmware 14.04. This firmware may be incompatible with the current build.",
+          ctx.fw
+        );
+      }
+      return false;
+    }
     say("attempt " + n + " fell short -- going again");
     await new Promise(function (ok) { setTimeout(ok, 400); });
   }
@@ -2153,5 +2298,6 @@ if (typeof window !== "undefined") {
     probe: probeAfterglow,
     run: runAfterglow,
     notify: notifyPs4,
+    showPlayPage: showPlayPage,
   };
 }
