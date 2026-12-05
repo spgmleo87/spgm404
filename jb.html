@@ -3,24 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>SPGM</title>
+    <title>afterglow</title>
     <style>
       :root {
-        --bg-1: #04060c;
-        --bg-2: #0a1020;
-        --panel: rgba(12, 18, 34, 0.88);
-        --sunk: rgba(5, 8, 16, 0.84);
-        --line: rgba(110, 168, 255, 0.22);
-        --fg: #cbd5e1;
-        --bright: #f8fafc;
-        --dim: #94a3b8;
-        --faint: #64748b;
-        --ok: #34d399;
-        --accent: #3b9eff;
-        --accent-2: #9b5cff;
-        --accent3: #38bdf8;
-        --bad: #f87171;
-        --warn: #fbbf24;
+        --bg: #0b0d10;
+        --panel: #0e1116;
+        --sunk: #11151b;
+        --line: #1e2732;
+        --fg: #c8ced8;
+        --bright: #e6ebf2;
+        --dim: #7c8798;
+        --faint: #4d5765;
+        --ok: #7fd0a0;
+        --bad: #d08a7f;
+        --warn: #d8c07f;
         --sans: "Segoe UI", system-ui, sans-serif;
         --mono: Consolas, "DejaVu Sans Mono", monospace;
       }
@@ -32,67 +28,26 @@
         margin: 0;
         padding: 0;
         min-height: 100%;
+        background: var(--bg);
         color: var(--fg);
         font: 15px/1.45 var(--sans);
-        background-color: var(--bg-1);
-        background-image:
-          radial-gradient(ellipse 68% 52% at 14% 12%, rgba(59, 158, 255, 0.22), transparent 62%),
-          radial-gradient(ellipse 62% 55% at 86% 18%, rgba(155, 92, 255, 0.22), transparent 64%),
-          radial-gradient(ellipse 75% 60% at 50% 105%, rgba(56, 189, 248, 0.12), transparent 65%),
-          linear-gradient(155deg, var(--bg-1) 0%, var(--bg-2) 52%, #050811 100%);
-        position: relative;
-        overflow-x: hidden;
-      }
-      body::before {
-        content: "";
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-        z-index: 0;
-        background-image:
-          linear-gradient(to right, rgba(120, 175, 255, 0.04) 1px, transparent 1px),
-          linear-gradient(to bottom, rgba(120, 175, 255, 0.04) 1px, transparent 1px);
-        background-size: 44px 44px;
-        mask-image: radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0.9) 25%, rgba(0, 0, 0, 0.12) 85%);
-        -webkit-mask-image: radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0.9) 25%, rgba(0, 0, 0, 0.12) 85%);
-      }
-      body::after {
-        content: "";
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-        z-index: 0;
-        background: radial-gradient(circle at center, transparent 48%, rgba(2, 4, 9, 0.72) 100%);
-      }
-      #brand,
-      #ramBox,
-      #spin,
-      #msg,
-      #wrap,
-      .byline {
-        position: relative;
-        z-index: 1;
       }
       #brand {
-        padding: 12px 16px;
+        padding: 8px 10px;
         border-bottom: 1px solid var(--line);
         background: var(--panel);
-        backdrop-filter: blur(12px);
         text-align: center;
-        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
       }
       #brand b {
-        font-size: 17px;
-        font-weight: 800;
-        letter-spacing: 0.26em;
-        background: linear-gradient(90deg, #ffffff 0%, var(--accent3) 50%, var(--accent-2) 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
+        color: var(--bright);
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
       }
       #ramBox {
         overflow: hidden;
-        padding: 6px 16px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        padding: 5px 10px;
+        border-bottom: 1px solid var(--line);
         background: var(--sunk);
         color: var(--ok);
         font: 11px/1.4 var(--mono);
@@ -101,17 +56,15 @@
       }
       #spin {
         position: fixed;
-        top: calc(50% + 26px);
+        top: calc(50% + 20px);
         left: 50%;
-        width: 58px;
-        height: 58px;
-        margin: -29px 0 0 -29px;
-        border: 4px solid rgba(59, 158, 255, 0.16);
-        border-top-color: var(--accent3);
-        border-right-color: var(--accent-2);
+        width: 46px;
+        height: 46px;
+        margin: -23px 0 0 -23px;
+        border: 4px solid var(--line);
+        border-top-color: var(--ok);
         border-radius: 50%;
-        box-shadow: 0 0 28px rgba(59, 158, 255, 0.28), 0 0 18px rgba(155, 92, 255, 0.18);
-        animation: spin 0.85s linear infinite;
+        animation: spin 0.9s linear infinite;
       }
       @keyframes spin {
         to {
@@ -121,13 +74,13 @@
       #msg {
         position: fixed;
         top: 50%;
-        left: 16px;
-        right: 16px;
+        left: 0;
+        right: 0;
         transform: translateY(-50%);
         display: none;
         text-align: center;
-        font-size: 18px;
-        letter-spacing: 0.8px;
+        font-size: 16px;
+        letter-spacing: 0.5px;
       }
       #state,
       #out {
@@ -139,16 +92,12 @@
       }
       body.fail #msg {
         display: block;
-        color: var(--bad);
-        font-weight: 700;
-        text-shadow: 0 0 18px rgba(248, 113, 113, 0.28);
       }
       body.done #msg {
         display: block;
         color: var(--ok);
-        font-weight: 800;
-        letter-spacing: 2.5px;
-        text-shadow: 0 0 20px rgba(52, 211, 153, 0.35);
+        font-weight: 700;
+        letter-spacing: 2px;
       }
       body.log {
         display: flex;
@@ -164,51 +113,42 @@
         flex-direction: column;
         flex: 1;
         min-height: 0;
-        padding: 16px 18px 34px;
+        padding: 14px 18px 30px;
       }
       body.log #state {
         display: block;
-        margin: 0 0 10px;
-        padding: 10px 14px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: var(--panel);
-        font-size: 18px;
+        margin: 0 0 8px;
+        font-size: 22px;
         font-weight: 700;
-        color: var(--bright);
-        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
       }
       body.log #out {
         display: block;
         flex: 1;
         min-height: 0;
         overflow-y: auto;
-        padding: 12px 14px;
+        padding: 10px 12px;
         border: 1px solid var(--line);
-        border-radius: 14px;
+        border-radius: 5px;
         background: var(--sunk);
-        font: 12px/1.5 var(--mono);
+        font: 12px/1.45 var(--mono);
         white-space: pre-wrap;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 16px 40px rgba(0, 0, 0, 0.55);
       }
       .notice {
         margin: 1em 0;
-        padding: 0.75em 1.05em;
-        border: 1px solid rgba(248, 113, 113, 0.55);
-        border-radius: 12px;
-        background: rgba(38, 18, 22, 0.9);
-        color: #fca5a5;
-        font: 700 16px/1.4 var(--sans);
-        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+        padding: 0.7em 1em;
+        border: 2px solid #e66;
+        background: #2a1414;
+        color: #f99;
+        font: 700 20px/1.4 var(--sans);
       }
       .byline {
         position: fixed;
         bottom: 9px;
-        left: 14px;
+        left: 11px;
         margin: 0;
         color: var(--faint);
         font: 11px/1 var(--mono);
-        letter-spacing: 0.08em;
+        letter-spacing: 0.06em;
       }
       .ok {
         color: var(--ok);
@@ -220,22 +160,22 @@
         color: var(--warn);
       }
       code {
-        color: var(--accent3);
+        color: #9fb3d0;
       }
     </style>
   </head>
   <body>
-    <div id="brand"><b>SPGM</b></div>
-    <div id="ramBox">RAM: checking...</div>
+    <div id="brand"><b>afterglow</b></div>
+    <div id="ramBox">RAM: active</div>
     <div id="spin"></div>
-    <div id="msg">SPGM • Ready</div>
+    <div id="msg">Restart your console</div>
     <div id="wrap">
       <div id="state"></div>
       <div id="out"></div>
     </div>
-    <p class="byline">SPGM EDITION &bull; BY SPGM</p>
+    <p class="byline">by well0nez/m0zz</p>
     <script type="module">
-      import "./jb.js";
+      import "./jb-int64-mem.js";
     </script>
   </body>
 </html>
