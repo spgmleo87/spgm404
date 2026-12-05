@@ -7,12 +7,12 @@
   <link rel="stylesheet" href="style.css" />
   <style>
     :root {
-      --bg-base: #04060d;
-      --bg-elev: #0b1122;
-      --surface: rgba(11, 17, 34, 0.84);
-      --surface-soft: rgba(6, 10, 20, 0.78);
-      --border: rgba(125, 178, 255, 0.22);
-      --border-strong: rgba(125, 178, 255, 0.44);
+      --bg-base: #03050b;
+      --bg-elev: #090f20;
+      --surface: rgba(11, 17, 34, 0.82);
+      --surface-soft: rgba(5, 9, 18, 0.78);
+      --border: rgba(125, 178, 255, 0.24);
+      --border-strong: rgba(125, 178, 255, 0.48);
       --blue: #3b9eff;
       --cyan: #22d3ee;
       --violet: #9b5cff;
@@ -35,30 +35,93 @@
     body {
       font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
       color: var(--text);
-      background:
-        radial-gradient(circle at 12% 14%, rgba(59, 158, 255, 0.22), transparent 44%),
-        radial-gradient(circle at 88% 18%, rgba(155, 92, 255, 0.22), transparent 46%),
-        radial-gradient(circle at 50% 96%, rgba(34, 211, 238, 0.12), transparent 52%),
-        linear-gradient(160deg, var(--bg-base) 0%, var(--bg-elev) 55%, #040711 100%);
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(circle at 12% 14%, rgba(59, 158, 255, 0.28), transparent 42%),
+        radial-gradient(circle at 88% 18%, rgba(155, 92, 255, 0.28), transparent 44%),
+        radial-gradient(circle at 50% 88%, rgba(34, 211, 238, 0.16), transparent 50%),
+        linear-gradient(155deg, var(--bg-base) 0%, var(--bg-elev) 54%, #030610 100%);
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 24px;
       position: relative;
-      overflow-x: hidden;
+      overflow: hidden;
     }
 
-    body::before {
-      content: "";
+    /* Grille + horizon lumineux + anneaux d'ambiance */
+    .spgm-bg {
       position: fixed;
       inset: 0;
       pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .spgm-grid {
+      position: absolute;
+      inset: -15%;
       background-image:
-        linear-gradient(to right, rgba(148, 188, 255, 0.04) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(148, 188, 255, 0.04) 1px, transparent 1px);
-      background-size: 42px 42px;
-      mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.92) 25%, rgba(0, 0, 0, 0.08) 85%);
-      -webkit-mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.92) 25%, rgba(0, 0, 0, 0.08) 85%);
+        linear-gradient(to right, rgba(125, 182, 255, 0.065) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(125, 182, 255, 0.065) 1px, transparent 1px);
+      background-size: 46px 46px;
+      transform: perspective(780px) rotateX(24deg) translateY(2%);
+      mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.95) 22%, rgba(0, 0, 0, 0.06) 82%);
+      -webkit-mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.95) 22%, rgba(0, 0, 0, 0.06) 82%);
+    }
+
+    .spgm-orb-left {
+      position: absolute;
+      top: -120px;
+      left: -120px;
+      width: 460px;
+      height: 460px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(59, 158, 255, 0.24) 0%, rgba(59, 158, 255, 0.05) 45%, transparent 72%);
+      filter: blur(8px);
+    }
+
+    .spgm-orb-right {
+      position: absolute;
+      top: -90px;
+      right: -110px;
+      width: 480px;
+      height: 480px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(155, 92, 255, 0.24) 0%, rgba(155, 92, 255, 0.05) 45%, transparent 72%);
+      filter: blur(8px);
+    }
+
+    .spgm-ring {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 820px;
+      height: 820px;
+      margin-left: -410px;
+      margin-top: -410px;
+      border-radius: 50%;
+      border: 1px solid rgba(125, 182, 255, 0.09);
+      box-shadow:
+        0 0 0 90px rgba(59, 158, 255, 0.02),
+        inset 0 0 80px rgba(59, 158, 255, 0.04);
+    }
+
+    .spgm-ring::after {
+      content: "";
+      position: absolute;
+      inset: 75px;
+      border-radius: 50%;
+      border: 1px dashed rgba(155, 92, 255, 0.14);
+    }
+
+    .spgm-scanline {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.25), rgba(155, 92, 255, 0.25), transparent);
     }
 
     .spgm-card {
@@ -72,8 +135,9 @@
       padding: 28px;
       backdrop-filter: blur(14px);
       box-shadow:
-        0 28px 80px rgba(0, 0, 0, 0.72),
-        0 0 46px rgba(59, 158, 255, 0.1),
+        0 28px 80px rgba(0, 0, 0, 0.75),
+        0 0 54px rgba(59, 158, 255, 0.13),
+        0 0 32px rgba(155, 92, 255, 0.09),
         inset 0 1px 0 rgba(255, 255, 255, 0.09);
     }
 
@@ -134,9 +198,9 @@
       border-radius: 20px;
       overflow: hidden;
       flex-shrink: 0;
-      background: linear-gradient(145deg, rgba(59, 158, 255, 0.16), rgba(155, 92, 255, 0.16));
-      border: 1px solid rgba(140, 190, 255, 0.28);
-      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5), 0 0 24px rgba(59, 158, 255, 0.15);
+      background: linear-gradient(145deg, rgba(59, 158, 255, 0.18), rgba(155, 92, 255, 0.18));
+      border: 1px solid rgba(140, 190, 255, 0.3);
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5), 0 0 24px rgba(59, 158, 255, 0.16);
     }
 
     .spgm-avatar img {
@@ -279,6 +343,14 @@
   </style>
 </head>
 <body>
+  <div class="spgm-bg" aria-hidden="true">
+    <div class="spgm-orb-left"></div>
+    <div class="spgm-orb-right"></div>
+    <div class="spgm-ring"></div>
+    <div class="spgm-scanline"></div>
+    <div class="spgm-grid"></div>
+  </div>
+
   <main class="spgm-card">
     <div class="spgm-top">
       <span class="spgm-pill-live">
