@@ -53,7 +53,7 @@
       justify-content: center;
       padding: 24px;
       position: relative;
-      overflow: hidden;
+      overflow-x: hidden;
     }
 
     .spgm-bg {
@@ -250,7 +250,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
     }
 
     #msg,
@@ -258,6 +258,12 @@
       font-size: 13px;
       font-weight: 700;
       color: var(--white);
+    }
+
+    #state {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 8px;
     }
 
     .spgm-tag {
@@ -288,12 +294,81 @@
       transition: width 0.25s ease;
     }
 
+    .spgm-options {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .spgm-radio {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .spgm-radio input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .spgm-radio span {
+      display: inline-flex;
+      align-items: center;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      transition: all 0.15s ease;
+    }
+
+    .spgm-radio input:checked + span.hen-pill {
+      color: var(--white);
+      border-color: #ff8be8;
+      background: linear-gradient(135deg, rgba(217, 38, 169, 0.35), rgba(109, 40, 217, 0.35));
+      box-shadow: 0 0 14px rgba(217, 38, 169, 0.25);
+    }
+
+    .spgm-radio input:checked + span.goldhen-pill {
+      color: #ffe299;
+      border-color: #f5b942;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(234, 88, 12, 0.28));
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.22);
+    }
+
+    .spgm-auto {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-left: auto;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .spgm-auto input {
+      accent-color: var(--pink);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
     .spgm-actions {
       display: flex;
       align-items: center;
       gap: 10px;
       flex-wrap: wrap;
-      margin-bottom: 18px;
+      margin-bottom: 12px;
     }
 
     .spgm-btn {
@@ -301,7 +376,7 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 9px 16px;
+      padding: 10px 18px;
       border-radius: 10px;
       font-size: 12px;
       font-weight: 900;
@@ -317,7 +392,7 @@
       filter: brightness(1.08);
     }
 
-    .spgm-btn.hen {
+    .spgm-btn.start {
       border: 1px solid #ff8be8;
       color: #ffffff;
       background: linear-gradient(135deg, #d926a9 0%, #6d28d9 55%, #2563eb 100%);
@@ -331,12 +406,22 @@
       box-shadow: 0 6px 16px rgba(245, 158, 11, 0.35);
     }
 
+    .count {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 16px;
+    }
+
     .spgm-foot {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
       font-size: 11px;
       color: var(--muted);
     }
@@ -368,7 +453,7 @@
         <span class="spgm-dot"></span>
         SPGM EDITION
       </span>
-      <span class="spgm-fw">PS4 HOST</span>
+      <span class="spgm-fw">PS4 FW 12.00 – 14.02</span>
     </div>
 
     <header class="spgm-header">
@@ -392,14 +477,31 @@
       </div>
     </section>
 
-    <div class="spgm-actions">
-      <button class="spgm-btn hen" type="button" onclick="goSPGM('jb.html?afterglow=1&mode=hen')">
-        PS4 HEN
-      </button>
-      <button class="spgm-btn goldhen" type="button" onclick="goSPGM('jb.html?afterglow=1&mode=goldhen')">
-        GoldHEN
-      </button>
-    </div>
+    <form class="pick" id="pick">
+      <div class="spgm-options">
+        <label class="spgm-radio">
+          <input type="radio" name="payload" value="hen" />
+          <span class="hen-pill">PS4 HEN</span>
+        </label>
+        <label class="spgm-radio">
+          <input type="radio" name="payload" value="goldhen" checked />
+          <span class="goldhen-pill">GoldHEN</span>
+        </label>
+
+        <label class="spgm-auto">
+          <input type="checkbox" id="auto" checked />
+          <span>Autostart</span>
+        </label>
+      </div>
+
+      <div class="spgm-actions">
+        <button class="spgm-btn start" type="submit">Lancer</button>
+        <button class="spgm-btn goldhen" type="button" id="quickGoldhen">GoldHEN Direct</button>
+      </div>
+
+      <p class="count" id="count"></p>
+      <p class="count" id="cache" aria-live="polite"></p>
+    </form>
 
     <footer class="spgm-foot">
       <span class="spgm-brand">BY SPGM</span>
@@ -408,16 +510,24 @@
   </main>
 
   <script>
-    function goSPGM(url) {
+    (function () {
+      const quickBtn = document.getElementById("quickGoldhen");
       const tag = document.getElementById("spgmStatusTag");
       const bar = document.getElementById("spgmBar");
       const msg = document.getElementById("msg");
-      if (tag) tag.textContent = "LAUNCHING";
-      if (bar) bar.style.width = "100%";
-      if (msg) msg.textContent = "Chargement de jb.html...";
-      location.href = url;
-    }
+
+      if (quickBtn) {
+        quickBtn.addEventListener("click", function () {
+          const goldRadio = document.querySelector('input[name="payload"][value="goldhen"]');
+          if (goldRadio) goldRadio.checked = true;
+          if (tag) tag.textContent = "LAUNCHING";
+          if (bar) bar.style.width = "100%";
+          if (msg) msg.textContent = "Chargement de jb.html (GoldHEN)...";
+          location.href = "jb.html?afterglow=1&mode=goldhen";
+        });
+      }
+    })();
   </script>
-  <script type="module" src="launch.js"></script>
+  <script src="launch.js"></script>
 </body>
 </html>
