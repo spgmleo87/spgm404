@@ -1,46 +1,533 @@
-<!doctype html>
-<html class="landing" lang="en" manifest="cache.appcache">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>afterglow</title>
-    <link rel="stylesheet" href="style.css" />
-  </head>
-  <body>
-    <!-- Every run starts from here. The referrer guard in jb.js arms the chain
-         only when it was reached from this page, so that a browser restoring
-         its last session cannot re-run it unattended. -->
-    <div id="brand"><b>afterglow</b></div>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPGM — PS4 Host</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    :root {
+      --pink: #ff4fd8;
+      --blue: #3b9eff;
+      --black: #05060b;
+      --violet: #9b5cff;
+      --white: #ffffff;
+      --orange: #ff771d;
+      --gold: #f5b942;
+      --ok: #34d399;
+      --text: #f6f8ff;
+      --muted: #cfd8f3;
+    }
 
-    <div class="shell">
-      <img class="meme" src="meme.png" alt="" />
+    * {
+      box-sizing: border-box;
+    }
 
-      <main class="panel">
-        <p class="lede">PS4 firmware 12.00 &ndash; 14.02</p>
+    html,
+    body {
+      margin: 0;
+      min-height: 100vh;
+      width: 100%;
+      background-color: var(--black);
+    }
 
-        <form class="pick" id="pick">
-          <label class="opt">
-            <input type="radio" name="payload" value="hen" />
-            <span>ps4-hen</span>
-          </label>
-          <label class="opt">
-            <input type="radio" name="payload" value="goldhen" checked />
-            <span>GoldHEN</span>
-          </label>
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      color: var(--text);
+      background-image:
+        radial-gradient(circle at 12% 14%, rgba(255, 79, 216, 0.34), transparent 42%),
+        radial-gradient(circle at 86% 18%, rgba(59, 158, 255, 0.34), transparent 44%),
+        radial-gradient(circle at 78% 85%, rgba(155, 92, 255, 0.32), transparent 46%),
+        radial-gradient(circle at 22% 86%, rgba(255, 255, 255, 0.14), transparent 42%),
+        linear-gradient(
+          135deg,
+          var(--pink) 0%,
+          var(--blue) 26%,
+          var(--black) 54%,
+          var(--violet) 78%,
+          #d9e4ff 100%
+        );
+      background-blend-mode: screen, screen, screen, normal, normal;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      position: relative;
+      overflow-x: hidden;
+    }
 
-          <label class="opt opt-auto">
-            <input type="checkbox" id="auto" checked />
-            <span>autostart</span>
-          </label>
+    .spgm-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
 
-          <button class="btn" type="submit">start</button>
-          <p class="count" id="count"></p>
-          <p class="count" id="cache" aria-live="polite"></p>
-        </form>
-      </main>
+    .spgm-grid {
+      position: absolute;
+      inset: -12%;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+      background-size: 46px 46px;
+      mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.9) 25%, rgba(0, 0, 0, 0.06) 85%);
+      -webkit-mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.9) 25%, rgba(0, 0, 0, 0.06) 85%);
+    }
+
+    .spgm-ring {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 780px;
+      height: 780px;
+      margin-left: -390px;
+      margin-top: -390px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .spgm-ring::after {
+      content: "";
+      position: absolute;
+      inset: 72px;
+      border-radius: 50%;
+      border: 1px dashed rgba(255, 79, 216, 0.25);
+    }
+
+    .spgm-scanline {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 1px;
+      background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(255, 79, 216, 0.35),
+        rgba(59, 158, 255, 0.35),
+        rgba(255, 255, 255, 0.3),
+        transparent
+      );
+    }
+
+    .spgm-card {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 660px;
+      background:
+        radial-gradient(circle at 92% 8%, rgba(255, 79, 216, 0.22), transparent 42%),
+        radial-gradient(circle at 8% 92%, rgba(245, 185, 66, 0.16), transparent 42%),
+        linear-gradient(155deg, #0b0716 0%, #090d1f 52%, #05060c 100%);
+      border: 1px solid rgba(255, 79, 216, 0.42);
+      border-radius: 24px;
+      padding: 24px 26px;
+      box-shadow:
+        0 28px 80px rgba(0, 0, 0, 0.85),
+        0 0 38px rgba(255, 79, 216, 0.18),
+        0 0 32px rgba(59, 158, 255, 0.16);
+    }
+
+    .spgm-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 24px;
+      right: 24px;
+      height: 3px;
+      border-radius: 0 0 8px 8px;
+      background: linear-gradient(90deg, var(--pink), #ff8a38, var(--gold), var(--blue));
+    }
+
+    .spgm-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+
+    .spgm-pill-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--white);
+      background: linear-gradient(90deg, #ff2eb5, #8b3dff);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 4px 14px rgba(255, 46, 181, 0.35);
+    }
+
+    .spgm-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+    }
+
+    .spgm-fw {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #ffe299;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(245, 185, 66, 0.22), rgba(255, 119, 29, 0.22));
+      border: 1px solid rgba(245, 185, 66, 0.45);
+    }
+
+    .spgm-header {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .spgm-avatar {
+      width: 76px;
+      height: 76px;
+      border-radius: 18px;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: linear-gradient(135deg, var(--pink), var(--gold), var(--blue));
+      padding: 2px;
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55), 0 0 20px rgba(255, 79, 216, 0.25);
+    }
+
+    .spgm-avatar img {
+      width: 100%;
+      height: 100%;
+      border-radius: 16px;
+      object-fit: cover;
+      display: block;
+      background: #090c18;
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 34px;
+      line-height: 1.05;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, var(--white) 0%, var(--pink) 42%, var(--gold) 78%, var(--blue) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .spgm-sub {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.4;
+      color: var(--muted);
+    }
+
+    .spgm-panel {
+      background: linear-gradient(
+        135deg,
+        rgba(255, 119, 29, 0.32) 0%,
+        rgba(42, 16, 5, 0.92) 45%,
+        rgba(6, 7, 12, 0.98) 100%
+      );
+      border: 1px solid rgba(255, 138, 56, 0.48);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 175, 110, 0.22);
+    }
+
+    .spgm-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+
+    #msg,
+    #state {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--white);
+    }
+
+    #state {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .spgm-tag {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      color: #ffd59e;
+      background: #4a1d06;
+      border: 1px solid rgba(255, 145, 70, 0.55);
+      white-space: nowrap;
+    }
+
+    .spgm-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+
+    .spgm-fill {
+      width: 45%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--orange), var(--gold), var(--pink));
+      transition: width 0.25s ease;
+    }
+
+    .spgm-options {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .spgm-radio {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .spgm-radio input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .spgm-radio span {
+      display: inline-flex;
+      align-items: center;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      transition: all 0.15s ease;
+    }
+
+    .spgm-radio input:checked + span.hen-pill {
+      color: var(--white);
+      border-color: #ff8be8;
+      background: linear-gradient(135deg, rgba(217, 38, 169, 0.35), rgba(109, 40, 217, 0.35));
+      box-shadow: 0 0 14px rgba(217, 38, 169, 0.25);
+    }
+
+    .spgm-radio input:checked + span.goldhen-pill {
+      color: #ffe299;
+      border-color: #f5b942;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(234, 88, 12, 0.28));
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.22);
+    }
+
+    .spgm-auto {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-left: auto;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .spgm-auto input {
+      accent-color: var(--pink);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .spgm-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .spgm-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      line-height: 1;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .spgm-btn:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.08);
+    }
+
+    .spgm-btn.start {
+      border: 1px solid #ff8be8;
+      color: #ffffff;
+      background: linear-gradient(135deg, #d926a9 0%, #6d28d9 55%, #2563eb 100%);
+      box-shadow: 0 6px 16px rgba(217, 38, 169, 0.35);
+    }
+
+    .spgm-btn.goldhen {
+      border: 1px solid #fde08d;
+      color: #161105;
+      background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 55%, #ea580c 100%);
+      box-shadow: 0 6px 16px rgba(245, 158, 11, 0.35);
+    }
+
+    .count {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 16px;
+    }
+
+    .spgm-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .spgm-brand {
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+
+    #ramBox {
+      font-family: Consolas, "DejaVu Sans Mono", monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="spgm-bg" aria-hidden="true">
+    <div class="spgm-ring"></div>
+    <div class="spgm-scanline"></div>
+    <div class="spgm-grid"></div>
+  </div>
+
+  <main class="spgm-card">
+    <div class="spgm-top">
+      <span class="spgm-pill-live">
+        <span class="spgm-dot"></span>
+        SPGM EDITION
+      </span>
+      <span class="spgm-fw">PS4 FW 12.00 – 14.02</span>
     </div>
 
-    <p class="byline">by well0nez/m0zz</p>
-    <script src="launch.js"></script>
-  </body>
+    <header class="spgm-header">
+      <div class="spgm-avatar">
+        <img src="meme.png" alt="SPGM" onerror="this.style.display='none'" />
+      </div>
+      <div>
+        <h1>SPGM HOST</h1>
+        <p class="spgm-sub">Choisis ton payload pour lancer l'exécution.</p>
+      </div>
+    </header>
+
+    <section class="spgm-panel">
+      <div class="spgm-panel-head">
+        <div id="msg">Prêt — sélectionne PS4 HEN ou GoldHEN</div>
+        <span class="spgm-tag" id="spgmStatusTag">READY</span>
+      </div>
+      <div id="state"></div>
+      <div class="spgm-track">
+        <div class="spgm-fill" id="spgmBar"></div>
+      </div>
+    </section>
+
+    <form class="pick" id="pick">
+      <div class="spgm-options">
+        <label class="spgm-radio">
+          <input type="radio" name="payload" value="hen" />
+          <span class="hen-pill">PS4 HEN</span>
+        </label>
+        <label class="spgm-radio">
+          <input type="radio" name="payload" value="goldhen" checked />
+          <span class="goldhen-pill">GoldHEN</span>
+        </label>
+
+        <label class="spgm-auto">
+          <input type="checkbox" id="auto" checked />
+          <span>Autostart</span>
+        </label>
+      </div>
+
+      <div class="spgm-actions">
+        <button class="spgm-btn start" type="submit">Lancer</button>
+        <button class="spgm-btn goldhen" type="button" id="quickGoldhen">GoldHEN Direct</button>
+      </div>
+
+      <p class="count" id="count"></p>
+      <p class="count" id="cache" aria-live="polite"></p>
+    </form>
+
+    <footer class="spgm-foot">
+      <span class="spgm-brand">BY SPGM</span>
+      <span id="ramBox"></span>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const quickBtn = document.getElementById("quickGoldhen");
+      const tag = document.getElementById("spgmStatusTag");
+      const bar = document.getElementById("spgmBar");
+      const msg = document.getElementById("msg");
+
+      if (quickBtn) {
+        quickBtn.addEventListener("click", function () {
+          const goldRadio = document.querySelector('input[name="payload"][value="goldhen"]');
+          if (goldRadio) goldRadio.checked = true;
+          if (tag) tag.textContent = "LAUNCHING";
+          if (bar) bar.style.width = "100%";
+          if (msg) msg.textContent = "Chargement de jb.html (GoldHEN)...";
+          location.href = "jb.html?afterglow=1&mode=goldhen";
+        });
+      }
+    })();
+  </script>
+  <script src="launch.js"></script>
+</body>
 </html>
