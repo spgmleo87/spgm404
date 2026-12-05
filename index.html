@@ -3,20 +3,87 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>afterglow</title>
-    <link rel="stylesheet" href="style.css" />
+    <title>SPGM &mdash; PS4</title>
+    <link rel="stylesheet" href="./style.css" />
+    <style>
+      :root {
+        --spgm-bg: #080a0f;
+        --spgm-card: rgba(14, 18, 28, 0.9);
+        --spgm-border: rgba(110, 231, 183, 0.22);
+        --spgm-accent: #34d399;
+        --spgm-accent-2: #38bdf8;
+        --spgm-text: #f1f5f9;
+        --spgm-muted: #94a3b8;
+      }
+      body.landing {
+        background:
+          radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.14), transparent 42%),
+          radial-gradient(circle at 82% 85%, rgba(52, 211, 153, 0.14), transparent 45%),
+          var(--spgm-bg);
+        color: var(--spgm-text);
+      }
+      #brand b {
+        font-size: 18px;
+        letter-spacing: 0.24em;
+        background: linear-gradient(90deg, var(--spgm-accent), var(--spgm-accent-2));
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      .shell .panel {
+        background: var(--spgm-card);
+        border: 1px solid var(--spgm-border);
+        border-radius: 14px;
+        box-shadow: 0 18px 45px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        backdrop-filter: blur(8px);
+      }
+      .lede {
+        color: var(--spgm-accent);
+        font-weight: 600;
+        letter-spacing: 0.06em;
+      }
+      .opt {
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        border-radius: 9px;
+        padding: 8px 12px;
+        transition: border-color 0.18s ease, background 0.18s ease, transform 0.15s ease;
+      }
+      .opt:hover {
+        border-color: var(--spgm-accent);
+        background: rgba(52, 211, 153, 0.08);
+        transform: translateY(-1px);
+      }
+      .btn {
+        background: linear-gradient(135deg, var(--spgm-accent), var(--spgm-accent-2));
+        color: #051014;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        border: none;
+        border-radius: 10px;
+        box-shadow: 0 8px 24px rgba(52, 211, 153, 0.28);
+        transition: transform 0.15s ease, filter 0.15s ease;
+      }
+      .btn:hover {
+        filter: brightness(1.08);
+        transform: translateY(-1px);
+      }
+      .btn:active {
+        transform: translateY(0);
+      }
+      .byline {
+        color: var(--spgm-muted);
+        letter-spacing: 0.1em;
+      }
+    </style>
   </head>
-  <body>
-    <!-- Every run starts from here. The referrer guard in jb.js arms the chain
-         only when it was reached from this page, so that a browser restoring
-         its last session cannot re-run it unattended. -->
-    <div id="brand"><b>afterglow</b></div>
+  <body class="landing">
+    <div id="brand"><b>SPGM</b></div>
 
     <div class="shell">
-      <img class="meme" src="meme.png" alt="" />
+      <img class="meme" src="./meme.png" alt="" />
 
       <main class="panel">
-        <p class="lede">PS4 firmware 12.00 &ndash; 14.02</p>
+        <p class="lede">SPGM HOST &bull; FW 12.00 &ndash; 14.04</p>
 
         <form class="pick" id="pick">
           <label class="opt">
@@ -33,14 +100,14 @@
             <span>autostart</span>
           </label>
 
-          <button class="btn" type="submit">start</button>
+          <button class="btn" type="submit">launch spgm</button>
           <p class="count" id="count"></p>
           <p class="count" id="cache" aria-live="polite"></p>
         </form>
       </main>
     </div>
 
-    <p class="byline">by well0nez/m0zz</p>
-    <script src="launch.js"></script>
+    <p class="byline">SPGM EDITION &bull; BY SPGM</p>
+    <script src="./launch.js"></script>
   </body>
 </html>
