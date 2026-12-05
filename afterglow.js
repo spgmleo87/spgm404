@@ -2147,3 +2147,11 @@ export async function runAfterglow(ctx, opts) {
   }
   return false;
 }
+
+if (typeof window !== "undefined") {
+  window.SPGMAfterglow = {
+    probe: probeAfterglow,
+    run: runAfterglow,
+    notify: notifyPs4,
+  };
+}
