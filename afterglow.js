@@ -1,13 +1,13 @@
 /*
     afterglow -- PlayStation 4 kernel exploit for firmware 14.00 / 14.02 / 14.04
     Port to the raw13 host (WebKit entry), from the Lua original.
-    Adapted for SPGM with kqueue / /dev/apm cleanup & handle hygiene in a single file.
+    Single-file SPGM build with kqueue / /dev/apm hygiene, notification helper, and cleanup.
 */
 
 import { int64 } from "./int64.js";
 
 const S = {
-  open: 5, close: 6, ioctl: 54, mprotect: 74, socket: 97, setsockopt: 105,
+  open: 5, close: 6, write: 4, ioctl: 54, mprotect: 74, socket: 97, setsockopt: 105,
   getuid: 24, kqueue: 362, kevent: 363, mmap: 477, thr_self: 432,
   getpid: 20, sysctl: 202, cpuset_getaffinity: 487,
   cpuset_setaffinity: 488, dynlib_get_list: 592, dynlib_get_info: 593,
@@ -514,6 +514,30 @@ function alloc(size) {
   const dv = new DataView(ab);
   c.keepAlive.push(ab, u8, dv);
   return { ab: ab, u8: u8, dv: dv, at: c.bufAddr(ab) };
+}
+
+function clearKeepAlive() {
+  const c = STATE.ctx;
+  if (c && Array.isArray(c.keepAlive)) c.keepAlive.length = 0;
+}
+
+function notifyPs4(msg) {
+  try {
+    if (!stubFor(S.open) || !stubFor(S.write) || !stubFor(S.close)) return false;
+    const req = alloc(3120);
+    req.u8.fill(0);
+    req.dv.setInt32(0, 222, true);
+    const enc = new TextEncoder().encode(String(msg || ""));
+    const maxLen = Math.min(enc.length, 1023);
+    for (let i = 0; i < maxLen; i++) req.u8[48 + i] = enc[i];
+    const fd = sc(S.open, cstr("/dev/notification0").at, 1, 0).i32;
+    if (fd < 0) return false;
+    sc(S.write, fd, req.at, 3120);
+    sc(S.close, fd);
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 function rd4(at) { return host().p.read4(at) >>> 0; }
@@ -1376,6 +1400,7 @@ async function loadGoldhen(url, k, kbase, room, preloaded) {
     }
   }
   say("[g] " + good + " of " + GH_STEPS.length + " calls returned, " + silent + " silent");
+  if (silent === 0) notifyPs4("SPGM: GoldHEN loaded!");
   return silent === 0;
 }
 
@@ -1504,7 +1529,6 @@ function teardown(k, kbase, ofs, devs, queues, room) {
     if (!f || !inHeap(f)) continue;
     const kq = k.read_v(f);
     if (!kq || !inHeap(kq)) continue;
-    /* Clear kq_knlistsize (0xa4) and keep note list safe */
     k.write(plus(kq, 0xa4), new Uint8Array([0, 0, 0, 0]));
     const w = k.read_v(plus(kq, 0xa0));
     if (!w) continue;
@@ -2047,6 +2071,7 @@ async function attempt(ctx, opts) {
 
     if (sc(S.getuid).i32 !== 0) { return failOut("[9] still not root"); }
     say("[9] jailbroken, uid 0");
+    notifyPs4("SPGM: Kernel jailbroken!");
 
     const iface = {
       base: kbase,
@@ -2102,6 +2127,7 @@ async function attempt(ctx, opts) {
     return iface;
   } finally {
     shot.closeQueuedDevs();
+    clearKeepAlive();
   }
 }
 
