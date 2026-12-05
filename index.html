@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SPGM — PS4 Host (FW 14.04)</title>
+  <title>SPGM — PS4 Host</title>
   <link rel="stylesheet" href="style.css" />
   <style>
     :root {
-      --bg-1: #07090f;
-      --bg-2: #0e1424;
-      --card: rgba(16, 23, 40, 0.84);
-      --border: rgba(120, 162, 255, 0.22);
-      --accent: #4da3ff;
+      --bg-1: #06080f;
+      --bg-2: #0d1324;
+      --card: rgba(15, 22, 40, 0.86);
+      --border: rgba(98, 156, 255, 0.25);
+      --accent: #3b9eff;
       --accent-2: #9b5cff;
       --ok: #2ee59d;
       --warn: #ffbe3b;
-      --text: #eef3ff;
-      --muted: #9aa7c7;
+      --text: #f2f6ff;
+      --muted: #98a6c8;
     }
 
     * {
@@ -29,8 +29,8 @@
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       color: var(--text);
       background:
-        radial-gradient(circle at 18% 15%, rgba(77, 163, 255, 0.20), transparent 42%),
-        radial-gradient(circle at 82% 20%, rgba(155, 92, 255, 0.18), transparent 45%),
+        radial-gradient(circle at 15% 15%, rgba(59, 158, 255, 0.22), transparent 42%),
+        radial-gradient(circle at 85% 20%, rgba(155, 92, 255, 0.22), transparent 45%),
         linear-gradient(160deg, var(--bg-1), var(--bg-2));
       display: flex;
       align-items: center;
@@ -40,14 +40,15 @@
 
     .spgm-shell {
       width: 100%;
-      max-width: 760px;
+      max-width: 720px;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 20px;
+      border-radius: 22px;
       padding: 28px;
       box-shadow:
-        0 24px 70px rgba(0, 0, 0, 0.55),
-        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        0 24px 70px rgba(0, 0, 0, 0.6),
+        0 0 40px rgba(59, 158, 255, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.07);
       backdrop-filter: blur(12px);
     }
 
@@ -70,8 +71,8 @@
       font-weight: 700;
       letter-spacing: 0.08em;
       text-transform: uppercase;
-      background: rgba(77, 163, 255, 0.14);
-      border: 1px solid rgba(77, 163, 255, 0.35);
+      background: rgba(59, 158, 255, 0.14);
+      border: 1px solid rgba(59, 158, 255, 0.35);
       color: #9ecbff;
     }
 
@@ -98,15 +99,13 @@
     }
 
     .spgm-logo-box {
-      width: 76px;
-      height: 76px;
+      width: 80px;
+      height: 80px;
       border-radius: 18px;
       overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.15);
       background: rgba(255, 255, 255, 0.04);
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
       flex-shrink: 0;
     }
 
@@ -119,10 +118,10 @@
 
     h1 {
       margin: 0 0 6px;
-      font-size: 32px;
-      line-height: 1.1;
+      font-size: 34px;
+      line-height: 1.08;
       letter-spacing: -0.02em;
-      background: linear-gradient(90deg, #ffffff 0%, #7cc0ff 55%, #c59bff 100%);
+      background: linear-gradient(90deg, #ffffff 0%, #7cc0ff 52%, #c99eff 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
@@ -135,11 +134,11 @@
     }
 
     .spgm-status-card {
-      background: rgba(7, 11, 20, 0.65);
+      background: rgba(6, 10, 19, 0.72);
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 14px;
       padding: 16px 18px;
-      margin-bottom: 20px;
+      margin-bottom: 22px;
     }
 
     .spgm-status-row {
@@ -175,7 +174,7 @@
     }
 
     .spgm-bar-fill {
-      width: 45%;
+      width: 40%;
       height: 100%;
       border-radius: 999px;
       background: linear-gradient(90deg, var(--accent), var(--accent-2));
@@ -184,28 +183,28 @@
 
     .spgm-actions {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
       margin-bottom: 18px;
     }
 
     .spgm-btn {
       appearance: none;
       border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.05);
+      background: rgba(255, 255, 255, 0.06);
       color: var(--text);
-      padding: 12px 14px;
-      border-radius: 12px;
-      font-size: 14px;
-      font-weight: 600;
+      padding: 15px 18px;
+      border-radius: 14px;
+      font-size: 15px;
+      font-weight: 700;
       cursor: pointer;
-      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
       text-align: center;
     }
 
     .spgm-btn:hover {
       transform: translateY(-1px);
-      background: rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.11);
       border-color: rgba(124, 192, 255, 0.45);
     }
 
@@ -213,7 +212,7 @@
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
       border: none;
       color: #fff;
-      box-shadow: 0 8px 24px rgba(77, 163, 255, 0.28);
+      box-shadow: 0 10px 26px rgba(59, 158, 255, 0.3);
     }
 
     .spgm-btn.primary:hover {
@@ -244,7 +243,7 @@
         <span class="spgm-dot"></span>
         SPGM EDITION
       </span>
-      <span class="spgm-fw">PS4 WebKit / Kernel Host • FW 14.04</span>
+      <span class="spgm-fw">PS4 Host • FW 14.04</span>
     </div>
 
     <div class="spgm-hero">
@@ -254,14 +253,14 @@
       <div>
         <h1>SPGM HOST</h1>
         <p class="spgm-sub">
-          Interface personnalisée SPGM pour tests et lancement de la chaîne sur PlayStation 4.
+          Choisis ton payload pour lancer l'exploit sur PlayStation 4.
         </p>
       </div>
     </div>
 
     <section class="spgm-status-card">
       <div class="spgm-status-row">
-        <div id="msg">Prêt — sélectionne un mode ou laisse le lancement automatique</div>
+        <div id="msg">Prêt — sélectionne PS4 HEN ou GoldHEN</div>
         <span class="spgm-pill" id="spgmStatusTag">STANDBY</span>
       </div>
       <div id="state"></div>
@@ -271,22 +270,16 @@
     </section>
 
     <div class="spgm-actions">
-      <button class="spgm-btn primary" type="button" onclick="goSPGM('jb.html?afterglow=1')">
-        Lancer SPGM
+      <button class="spgm-btn primary" type="button" onclick="goSPGM('jb.html?afterglow=1&mode=hen')">
+        PS4 HEN
       </button>
-      <button class="spgm-btn" type="button" onclick="goSPGM('jb.html?afterglow=1&mode=goldhen&log=1')">
-        GoldHEN + Log
-      </button>
-      <button class="spgm-btn" type="button" onclick="goSPGM('jb.html?afterglow=probe&log=1')">
-        Mode Probe
-      </button>
-      <button class="spgm-btn" type="button" onclick="goSPGM('jb.html?afterglow=1&log=1')">
-        Debug Log
+      <button class="spgm-btn" type="button" onclick="goSPGM('jb.html?afterglow=1&mode=goldhen')">
+        GoldHEN
       </button>
     </div>
 
     <div class="spgm-footer">
-      <span>BY SPGM • ASTUCE : UN SEUL ESSAI PAR BOOT SI L'APM EST SATURÉ</span>
+      <span>BY SPGM</span>
       <span id="ramBox"></span>
     </div>
   </main>
@@ -298,7 +291,7 @@
       const msg = document.getElementById("msg");
       if (tag) tag.textContent = "ARMING";
       if (bar) bar.style.width = "100%";
-      if (msg) msg.textContent = "Chargement de " + url + "...";
+      if (msg) msg.textContent = "Lancement en cours...";
       location.href = url;
     }
   </script>
