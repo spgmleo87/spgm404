@@ -7,16 +7,17 @@
   <link rel="stylesheet" href="style.css" />
   <style>
     :root {
-      --bg-1: #06080f;
-      --bg-2: #0d1324;
-      --card: rgba(15, 22, 40, 0.86);
-      --border: rgba(98, 156, 255, 0.25);
+      --bg-1: #04060c;
+      --bg-2: #0a1020;
+      --card: rgba(12, 18, 34, 0.84);
+      --border: rgba(110, 168, 255, 0.26);
       --accent: #3b9eff;
       --accent-2: #9b5cff;
+      --accent-3: #00d4ff;
       --ok: #2ee59d;
       --warn: #ffbe3b;
-      --text: #f2f6ff;
-      --muted: #98a6c8;
+      --text: #f3f7ff;
+      --muted: #96a5c7;
     }
 
     * {
@@ -28,17 +29,46 @@
       min-height: 100vh;
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       color: var(--text);
-      background:
-        radial-gradient(circle at 15% 15%, rgba(59, 158, 255, 0.22), transparent 42%),
-        radial-gradient(circle at 85% 20%, rgba(155, 92, 255, 0.22), transparent 45%),
-        linear-gradient(160deg, var(--bg-1), var(--bg-2));
+      background-color: var(--bg-1);
+      background-image:
+        radial-gradient(ellipse 68% 52% at 14% 12%, rgba(59, 158, 255, 0.24), transparent 62%),
+        radial-gradient(ellipse 62% 55% at 86% 18%, rgba(155, 92, 255, 0.24), transparent 64%),
+        radial-gradient(ellipse 75% 60% at 50% 105%, rgba(0, 212, 255, 0.14), transparent 65%),
+        linear-gradient(155deg, var(--bg-1) 0%, var(--bg-2) 52%, #050811 100%);
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 24px;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image:
+        linear-gradient(to right, rgba(120, 175, 255, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(120, 175, 255, 0.045) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0.9) 25%, rgba(0, 0, 0, 0.12) 85%);
+      -webkit-mask-image: radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0.9) 25%, rgba(0, 0, 0, 0.12) 85%);
+    }
+
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background: radial-gradient(circle at center, transparent 48%, rgba(2, 4, 9, 0.72) 100%);
     }
 
     .spgm-shell {
+      position: relative;
+      z-index: 1;
       width: 100%;
       max-width: 720px;
       background: var(--card);
@@ -46,10 +76,11 @@
       border-radius: 22px;
       padding: 28px;
       box-shadow:
-        0 24px 70px rgba(0, 0, 0, 0.6),
-        0 0 40px rgba(59, 158, 255, 0.08),
-        inset 0 1px 0 rgba(255, 255, 255, 0.07);
-      backdrop-filter: blur(12px);
+        0 26px 80px rgba(0, 0, 0, 0.72),
+        0 0 48px rgba(59, 158, 255, 0.12),
+        0 0 28px rgba(155, 92, 255, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.09);
+      backdrop-filter: blur(14px);
     }
 
     .spgm-top {
@@ -103,9 +134,9 @@
       height: 80px;
       border-radius: 18px;
       overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      background: rgba(255, 255, 255, 0.04);
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(135, 185, 255, 0.25);
+      background: linear-gradient(145deg, rgba(59, 158, 255, 0.12), rgba(155, 92, 255, 0.12));
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), 0 0 20px rgba(59, 158, 255, 0.14);
       flex-shrink: 0;
     }
 
@@ -121,7 +152,7 @@
       font-size: 34px;
       line-height: 1.08;
       letter-spacing: -0.02em;
-      background: linear-gradient(90deg, #ffffff 0%, #7cc0ff 52%, #c99eff 100%);
+      background: linear-gradient(90deg, #ffffff 0%, #7cc0ff 48%, #c99eff 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
@@ -134,7 +165,7 @@
     }
 
     .spgm-status-card {
-      background: rgba(6, 10, 19, 0.72);
+      background: rgba(5, 8, 16, 0.76);
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 14px;
       padding: 16px 18px;
@@ -177,7 +208,7 @@
       width: 40%;
       height: 100%;
       border-radius: 999px;
-      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      background: linear-gradient(90deg, var(--accent-3), var(--accent), var(--accent-2));
       transition: width 0.25s ease;
     }
 
@@ -212,7 +243,7 @@
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
       border: none;
       color: #fff;
-      box-shadow: 0 10px 26px rgba(59, 158, 255, 0.3);
+      box-shadow: 0 10px 26px rgba(59, 158, 255, 0.32);
     }
 
     .spgm-btn.primary:hover {
