@@ -470,10 +470,6 @@ PS4["13.50"] = {
   k_scan_stage1: 0x40000,
   k_scan_stage2: 0x60000,
 
-  // KERNEL RVAs measured 2026-09-16 from kernel_1350.elf (kdump5 tier0->rebase
-  // ->tier1, kderive 16/16, adversarially verified 16/16 GO). 13.50 is its own
-  // build (!= 13.52): .text moved from 13.00 by idt_rsvd +0x20, sysctl_handle_int
-  // +0x450, evf_cv +0x440; jmp_rsi/kl_lock/sysent carried; all .data identical.
   k_idt_rsvd: 0x1c1d60,
   k_sysctl_handle_int: 0x3fa4e0,
   k_jmp_rsi: 0x47b31,
@@ -490,8 +486,8 @@ PS4["13.50"] = {
   k_arg1_maxfiles: 0x22cc474,
   k_prison0: 0x1a5c0c0,
   k_rootvnode: 0x2136e90,
-  kpatch: "1350.bin", // BUILT (anchored in kernel_1350.elf); kpatch.js 10/10, both neg controls refuse; UNTESTED on hw
-  payload: "payload2.bin", // PS4-HEN, works through 13.52
+  kpatch: "1350.bin",
+  payload: "payload2.bin",
 };
 
 PS4["13.52"] = Object.assign({}, PS4["13.50"], {
@@ -528,7 +524,7 @@ PS4["13.52"] = Object.assign({}, PS4["13.50"], {
 });
 
 PS4["13.02"] = Object.assign({}, PS4["13.00"], {
-  alias_of: "13.00", // WebKit + libkernel only; kernel side below is MEASURED
+  alias_of: "13.00",
 
   k_idt_rsvd: 0x1c1d50,
   k_sysctl_handle_int: 0x3fa0a0,
@@ -546,8 +542,8 @@ PS4["13.02"] = Object.assign({}, PS4["13.00"], {
   k_arg1_maxfiles: 0x22cc474,
   k_prison0: 0x1a5c0c0,
   k_rootvnode: 0x2136e90,
-  kpatch: "1302.bin", // ported from 1300.c, 18 sites +0x10; HW-PROVEN on 13.02 (KEXEC rc=0, pass=51)
-  payload: "payload2.bin", // PS4-HEN, works through 13.52; replaces the non-shipped 13.00 placeholder
+  kpatch: "1302.bin",
+  payload: "payload2.bin",
   fw_status:
     "state=663-JB+KPATCH-PROVEN-on-hw-pass=51 shares=13.00 (webkit+libkernel, PRIMITIVE-OK) " +
     "kernel_rvas=MEASURED-from-kernel_1302.elf (16/16 GO) same-kernel-as=13.04 " +
@@ -555,7 +551,7 @@ PS4["13.02"] = Object.assign({}, PS4["13.00"], {
 });
 
 PS4["13.04"] = Object.assign({}, PS4["13.00"], {
-  alias_of: "13.00", // WebKit + libkernel only; kernel side below is MEASURED
+  alias_of: "13.00",
 
   k_idt_rsvd: 0x1c1d50,
   k_sysctl_handle_int: 0x3fa0a0,
@@ -573,8 +569,8 @@ PS4["13.04"] = Object.assign({}, PS4["13.00"], {
   k_arg1_maxfiles: 0x22cc474,
   k_prison0: 0x1a5c0c0,
   k_rootvnode: 0x2136e90,
-  kpatch: "1302.bin", // SAME kernel as 13.02 -> reuses the one blob (HW-PROVEN on 13.02)
-  payload: "payload2.bin", // PS4-HEN, works through 13.52
+  kpatch: "1302.bin",
+  payload: "payload2.bin",
   fw_status:
     "state=663-JB+KPATCH-via-13.02(pass=51) shares=13.00 (webkit+libkernel, PRIMITIVE-OK) " +
     "kernel_rvas=SAME-KERNEL-AS-13.02 (measured from kernel_1302.elf, 16/16 GO) " +
@@ -600,12 +596,9 @@ PS4["12.52"] = Object.assign({}, PS4["12.50"], {
   kpatch: "1250.bin",
 });
 
-
 PS4["14.00"] = Object.assign({}, PS4["13.52"], {
   alias_of: "13.52-webkit",
 
-  // Reported on screen on every run, so it names what actually runs: the
-  // kernel stage comes from afterglow, and the payload is picked by ?mode.
   fw_status:
     "state=14.00 " +
     "webkit=13.52-identical " +
@@ -637,21 +630,15 @@ PS4["14.00"] = Object.assign({}, PS4["13.52"], {
   k_rootvnode: undefined,
 });
 
-/* 14.02 inherits the userland offsets from 14.00.
- *
- * Between 13.52 and 14.00, 21 of 22 wk_ fields were already bit-identical --
- * 14.00 runs WebKit from 13.52 verbatim. That 14.02 does the same is assumed,
- * not measured. The assumption is not dangerous: jb.js compares each of the
- * 15 WebKit gadgets byte for byte before it uses one, and stops with
- * GADGET-BAD <name> rather than running on a wrong address. afterglow checks
- * all 14 libc gadgets and the HOST room the same way.
- *
- * The kernel addresses are derived, not inherited -- they live in afterglow.js
- * and they are the only ones written without a check.
- */
 PS4["14.02"] = Object.assign({}, PS4["14.00"], {
   fw_status:
     "state=14.02 webkit=inherited-from-14.00 (unmeasured, checked at runtime) " +
+    "kernel=afterglow (apm-UAF, own kernel stage) payload=hen.bin|goldhen.bin",
+});
+
+PS4["14.04"] = Object.assign({}, PS4["14.00"], {
+  fw_status:
+    "state=14.04 webkit=inherited-from-14.00 (unmeasured, checked at runtime) " +
     "kernel=afterglow (apm-UAF, own kernel stage) payload=hen.bin|goldhen.bin",
 });
 
