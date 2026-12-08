@@ -7,22 +7,23 @@
 <title>Brumaire Horizon</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;background:#0a0e14;color:#fff;font-family:-apple-system,"SF Pro Display","Helvetica Neue",Arial,sans-serif;touch-action:none}
+html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;background:#090d14;color:#fff;font-family:-apple-system,"SF Pro Display","Helvetica Neue",Arial,sans-serif;touch-action:none}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
 .hud{position:fixed;display:none;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.9)}
 body.drive .hud{display:block}
-#map{left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:106px;height:106px;border-radius:50%;background:rgba(8,12,18,.58);border:2px solid rgba(255,255,255,.22)}
-#info{left:calc(126px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));font-size:12px;line-height:1.45;font-weight:600}
-#dmgBar{width:110px;height:6px;background:rgba(255,255,255,.18);border-radius:4px;overflow:hidden;margin-top:4px}
+#map{left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));width:104px;height:104px;border-radius:50%;background:rgba(8,12,18,.68);border:2px solid rgba(255,255,255,.35);pointer-events:auto;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.5)}
+#info{left:calc(126px + env(safe-area-inset-left));top:calc(14px + env(safe-area-inset-top));font-size:12px;line-height:1.4;font-weight:700}
+#zoneTag{display:inline-block;padding:2px 7px;border-radius:6px;background:rgba(255,210,60,.18);border:1px solid rgba(255,210,60,.45);color:#ffd23c;font-size:10px;letter-spacing:.5px;margin-bottom:4px}
+#dmgBar{width:116px;height:6px;background:rgba(255,255,255,.18);border-radius:4px;overflow:hidden;margin-top:4px}
 #dmgFill{width:100%;height:100%;background:#4be37a;transition:width .1s,background .2s}
-#speedo{right:calc(196px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));text-align:right;background:rgba(8,12,18,.42);backdrop-filter:blur(4px);padding:6px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.15)}
+#speedo{right:calc(198px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));text-align:right;background:rgba(8,12,18,.45);backdrop-filter:blur(6px);padding:7px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.16)}
 #spdVal{font-size:28px;font-weight:800;letter-spacing:-1px;line-height:1}
 #spdUnit{font-size:10px;opacity:.75;font-weight:700}
 #gearVal{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:5px;background:#ffd23c;color:#111;font-size:12px;font-weight:800;vertical-align:middle}
-#rpmBar{width:84px;height:4px;background:rgba(255,255,255,.2);border-radius:2px;margin-top:4px;overflow:hidden}
+#rpmBar{width:86px;height:4px;background:rgba(255,255,255,.2);border-radius:2px;margin-top:4px;overflow:hidden}
 #rpmFill{width:20%;height:100%;background:#58d0ff}
-#msg{left:22%;right:22%;top:calc(52px + env(safe-area-inset-top));text-align:center;font-size:14px;font-weight:700}
-.c{position:fixed;display:none;align-items:center;justify-content:center;background:rgba(12,18,28,.48);border:2px solid rgba(255,255,255,.35);font-weight:700;text-align:center;border-radius:16px;touch-action:none;z-index:3}
+#msg{left:22%;right:22%;top:calc(54px + env(safe-area-inset-top));text-align:center;font-size:14px;font-weight:700}
+.c{position:fixed;display:none;align-items:center;justify-content:center;background:rgba(12,18,28,.5);border:2px solid rgba(255,255,255,.35);font-weight:700;text-align:center;border-radius:16px;touch-action:none;z-index:3}
 body.drive .c{display:flex}
 .c.on{background:rgba(255,255,255,.35);transform:scale(.96)}
 #left,#right{bottom:calc(14px + env(safe-area-inset-bottom));width:76px;height:82px;font-size:28px}
@@ -32,31 +33,47 @@ body.drive .c{display:flex}
 #gas{border-color:#6fe07f}
 #brake{right:calc(102px + env(safe-area-inset-right));height:92px;border-color:#ff7d6e}
 #hand{bottom:calc(140px + env(safe-area-inset-bottom));height:48px}
-#cam,#reset,#menuBtn{top:calc(10px + env(safe-area-inset-top));height:36px;width:62px;font-size:10px;border-radius:10px}
-#menuBtn{right:calc(10px + env(safe-area-inset-right))}
-#cam{right:calc(78px + env(safe-area-inset-right))}
-#reset{right:calc(146px + env(safe-area-inset-right))}
-.panel{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;overflow:auto;padding:14px;z-index:6;touch-action:pan-y}
-#garage{justify-content:space-between;background:linear-gradient(rgba(5,8,14,.72),rgba(5,8,14,0) 32%,rgba(5,8,14,0) 60%,rgba(5,8,14,.88))}
-#pause{background:rgba(6,10,16,.9);justify-content:center}
-#dead{background:rgba(25,4,6,.84);justify-content:center;z-index:8;text-align:center}
-#dead h1{font-size:38px;color:#ff3b30;letter-spacing:3px;margin-bottom:10px;text-shadow:0 2px 16px rgba(255,40,40,.6)}
-#dead p{font-size:15px;opacity:.9;margin-bottom:18px}
-.panel h1{font-size:22px;letter-spacing:4px;font-weight:800;text-align:center;margin-bottom:6px}
-.row{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;max-width:760px}
-.panel button{font:700 13px inherit;color:#fff;background:rgba(32,44,62,.88);border:1px solid rgba(150,175,210,.5);border-radius:10px;padding:8px 12px;margin:3px;cursor:pointer}
+#cam,#reset,#menuBtn{top:calc(12px + env(safe-area-inset-top));height:36px;width:62px;font-size:10px;border-radius:10px}
+#menuBtn{right:calc(12px + env(safe-area-inset-right))}
+#cam{right:calc(80px + env(safe-area-inset-right))}
+#reset{right:calc(148px + env(safe-area-inset-right))}
+
+/* Carte complete plein ecran */
+#fullMapOverlay{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(6,10,16,.92);backdrop-filter:blur(10px);z-index:10;padding:14px}
+#fullMapCv{width:min(86vw,540px);height:min(74vh,540px);border-radius:18px;border:2px solid rgba(255,210,60,.45);background:#0c131d;touch-action:none}
+#fullMapBar{display:flex;gap:10px;margin-top:10px;align-items:center}
+#fullMapBar button{font:700 13px inherit;color:#fff;background:rgba(34,46,66,.92);border:1px solid rgba(160,185,220,.45);border-radius:10px;padding:8px 16px;cursor:pointer}
+#fullMapLegend{font-size:12px;opacity:.85}
+
+/* Menus & Garage */
+.panel{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:space-between;overflow:auto;padding:16px;z-index:6;touch-action:pan-y}
+#garage{background:linear-gradient(180deg,rgba(6,10,18,.78) 0%,rgba(6,10,18,.08) 38%,rgba(6,10,18,.12) 62%,rgba(6,10,18,.92) 100%)}
+#pause,#dead{justify-content:center;background:rgba(6,10,16,.9)}
+#dead{background:rgba(26,4,6,.88);z-index:8;text-align:center}
+#dead h1{font-size:36px;color:#ff3b30;letter-spacing:3px;margin-bottom:10px;text-shadow:0 2px 16px rgba(255,40,40,.65)}
+#dead p{font-size:15px;opacity:.92;margin-bottom:18px}
+.topBar{width:100%;max-width:820px;display:flex;flex-direction:column;align-items:center}
+.brand{font-size:24px;font-weight:900;letter-spacing:4px;text-transform:uppercase;background:linear-gradient(90deg,#fff,#ffd23c);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:8px}
+.cardRow{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:820px;margin-bottom:8px}
+.carCard{background:rgba(15,22,34,.82);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:7px 11px;min-width:118px;text-align:left;color:#fff;cursor:pointer;transition:.15s}
+.carCard.sel{border-color:#ffd23c;background:rgba(92,74,20,.82);box-shadow:0 0 14px rgba(255,210,60,.25)}
+.carCard .cname{font-size:12px;font-weight:800;display:block}
+.carCard .cstats{font-size:10px;opacity:.78;display:block;margin-top:2px}
+.row{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;max-width:820px}
+.panel button{font:700 13px inherit;color:#fff;background:rgba(28,38,54,.88);border:1px solid rgba(160,185,220,.4);border-radius:10px;padding:8px 13px;cursor:pointer}
 .panel button.sel{border-color:#ffd23c;background:#5c4d1c;color:#fff7d6}
-.sw{width:30px;height:30px;padding:0!important;border-radius:50%!important}
-#playBtn{background:linear-gradient(135deg,#ffd23c,#ff9500);color:#111;border:none;font-size:15px;padding:11px 28px;border-radius:12px;box-shadow:0 4px 18px rgba(255,170,0,.35)}
-#hint{font-size:11px;opacity:.78;margin-top:4px;text-align:center}
-#rot{position:fixed;inset:0;background:#0a0e14;z-index:12;display:none;align-items:center;justify-content:center;text-align:center;font-size:19px;padding:30px;line-height:1.6}
+.sw{width:28px;height:28px;padding:0!important;border-radius:50%!important}
+#playBtn{background:linear-gradient(135deg,#ffd23c,#ff9500);color:#111;border:none;font-size:15px;font-weight:900;letter-spacing:1px;padding:11px 32px;border-radius:12px;box-shadow:0 4px 20px rgba(255,170,0,.4)}
+#hint{font-size:11px;opacity:.8;margin-top:6px;text-align:center}
+#rot{position:fixed;inset:0;background:#090d14;z-index:12;display:none;align-items:center;justify-content:center;text-align:center;font-size:19px;padding:30px;line-height:1.6}
 @media (orientation:portrait) and (max-width:900px){#rot{display:flex}}
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
-<canvas id="map" class="hud" width="212" height="212"></canvas>
+<canvas id="map" class="hud" width="208" height="208" title="Carte complète"></canvas>
 <div id="info" class="hud">
+  <div id="zoneTag">VILLE</div>
   <div id="carTitle">Bavaria M4-R</div>
   <div id="dmgBar"><div id="dmgFill"></div></div>
 </div>
@@ -75,29 +92,45 @@ body.drive .c{display:flex}
 <div class="c" id="reset">RÉPARER</div>
 <div class="c" id="menuBtn">MENU</div>
 
+<div id="fullMapOverlay">
+  <canvas id="fullMapCv" width="900" height="900"></canvas>
+  <div id="fullMapBar">
+    <span id="fullMapLegend">Or : Autoroutes · Blanc : Rues de ville · Bleu : Toi · Glisse pour déplacer</span>
+    <button id="zoomMapBtn">Zoom x1.5</button>
+    <button id="closeMapBtn">Fermer</button>
+  </div>
+</div>
+
 <div class="panel" id="garage">
-  <div>
-    <h1>BRUMAIRE HORIZON</h1>
-    <div class="row" id="cars"></div>
+  <div class="topBar">
+    <div class="brand">BRUMAIRE HORIZON</div>
+    <div class="cardRow" id="cars"></div>
     <div class="row" id="colors"></div>
   </div>
-  <div>
-    <div class="row"><button id="playBtn">ROULER</button></div>
-    <div id="hint">Glisse le doigt sur l'écran pour tourner la caméra · Monde infini avec autoroutes</div>
+  <div class="topBar">
+    <div class="row" id="garageEnvRow">
+      <button data-h="0">Jour</button>
+      <button data-h="1">Coucher de soleil</button>
+      <button data-h="2">Nuit</button>
+    </div>
+    <div class="row" style="margin-top:8px"><button id="playBtn">ROULER</button></div>
+    <div id="hint">Glisse pour orienter la caméra · Touche la carte pour la voir en grand · Villes & autoroutes infinies</div>
   </div>
 </div>
 
 <div class="panel" id="pause">
-  <h1>PAUSE</h1>
+  <div class="brand">PAUSE</div>
   <div class="row"><button id="resume">Reprendre</button><button id="toGarage">Garage</button></div>
-  <div class="row"><button data-q="0">Netteté Standard</button><button data-q="1">Netteté HD</button><button data-q="2">Ultra Net (Retina)</button></div>
-  <div class="row"><button data-h="0">Jour</button><button data-h="1">Coucher de soleil</button><button data-h="2">Nuit</button></div>
+  <div class="row" style="margin-top:8px"><button data-q="0">Standard</button><button data-q="1">HD</button><button data-q="2">Ultra Net</button></div>
+  <div class="row" style="margin-top:8px"><button data-h="0">Jour</button><button data-h="1">Coucher de soleil</button><button data-h="2">Nuit</button></div>
 </div>
 
 <div class="panel" id="dead">
-  <h1 id="deadTitle">VOUS ÊTES MORT</h1>
-  <p id="deadSub">Votre véhicule a été détruit.</p>
-  <div class="row"><button id="respawnBtn">Nouvelle voiture</button><button id="deadGarageBtn">Garage</button></div>
+  <div>
+    <h1 id="deadTitle">VOUS ÊTES MORT</h1>
+    <p id="deadSub">Votre véhicule a explosé suite aux chocs.</p>
+    <div class="row"><button id="respawnBtn">Nouvelle voiture</button><button id="deadGarageBtn">Garage</button></div>
+  </div>
 </div>
 
 <div id="rot">↻<br>Tourne ton téléphone en mode paysage.</div>
@@ -112,46 +145,28 @@ function angDiff(a,b){var d=(a-b)%TAU;if(d>PI)d-=TAU;if(d<-PI)d+=TAU;return d}
 /* ---------- Langue de l'utilisateur ---------- */
 var LANG=(navigator.language||"fr").slice(0,2).toLowerCase();
 var TXT={
-  fr:{dead:"VOUS ÊTES MORT",sub:"Votre véhicule a explosé suite aux chocs.",respawn:"Réapparaître",garage:"Garage",hint:"Glisse le doigt pour orienter la vue · Monde infini & autoroutes",hwy:"Autoroute principale"},
-  en:{dead:"YOU DIED",sub:"Your vehicle exploded from heavy damage.",respawn:"Respawn",garage:"Garage",hint:"Drag on screen to orbit camera · Infinite world & highways",hwy:"Main Highway"},
-  es:{dead:"HAS MUERTO",sub:"Tu vehículo explotó por los daños.",respawn:"Reaparecer",garage:"Garaje",hint:"Desliza para mover la cámara · Mundo infinito y autopistas",hwy:"Autopista principal"},
-  de:{dead:"DU BIST GESTORBEN",sub:"Dein Fahrzeug ist explodiert.",respawn:"Neu starten",garage:"Garage",hint:"Wischen zum Drehen der Kamera · Endlose Welt & Autobahnen",hwy:"Hauptautobahn"},
-  it:{dead:"SEI MORTO",sub:"Il tuo veicolo è esploso.",respawn:"Ricomincia",garage:"Garage",hint:"Trascina per ruotare la visuale · Mondo infinito e autostrade",hwy:"Autostrada principale"}
-}[LANG]||{dead:"YOU DIED",sub:"Your vehicle exploded.",respawn:"Respawn",garage:"Garage",hint:"Drag on screen to orbit camera · Infinite world & highways",hwy:"Main Highway"};
+  fr:{dead:"VOUS ÊTES MORT",sub:"Votre véhicule a explosé suite aux chocs.",respawn:"Réapparaître",garage:"Garage",city:"VILLE",hwy:"AUTOROUTE",road:"ROUTE"},
+  en:{dead:"YOU DIED",sub:"Your vehicle exploded from heavy damage.",respawn:"Respawn",garage:"Garage",city:"CITY",hwy:"HIGHWAY",road:"ROAD"},
+  es:{dead:"HAS MUERTO",sub:"Tu vehículo explotó por los daños.",respawn:"Reaparecer",garage:"Garaje",city:"CIUDAD",hwy:"AUTOPISTA",road:"CARRETERA"},
+  de:{dead:"DU BIST GESTORBEN",sub:"Dein Fahrzeug ist explodiert.",respawn:"Neu starten",garage:"Garage",city:"STADT",hwy:"AUTOBAHN",road:"STRASSE"},
+  it:{dead:"SEI MORTO",sub:"Il tuo veicolo è esploso.",respawn:"Ricomincia",garage:"Garage",city:"CITTÀ",hwy:"AUTOSTRADA",road:"STRADA"}
+}[LANG]||{dead:"YOU DIED",sub:"Your vehicle exploded.",respawn:"Respawn",garage:"Garage",city:"CITY",hwy:"HIGHWAY",road:"ROAD"};
 $("deadTitle").textContent=TXT.dead;
 $("deadSub").textContent=TXT.sub;
 $("respawnBtn").textContent=TXT.respawn;
 $("deadGarageBtn").textContent=TXT.garage;
-$("hint").textContent=TXT.hint;
 
-/* ---------- Monde infini & physique ---------- */
+/* ---------- Monde infini : Villes + Autoroutes + Zones ---------- */
 var World=(function(){
   var DT=1/60,CELL=240;
   var CARS=[
-    {n:"Bavaria M4-R",max:74,acc:12.5,grip:8.0,hp:100,style:0},
-    {n:"Ingolstadt RS6",max:78,acc:13.2,grip:8.6,hp:115,style:1},
-    {n:"Stuttgart GT3",max:84,acc:14.0,grip:9.0,hp:95,style:2},
-    {n:"Affalterbach C63",max:76,acc:13.0,grip:7.4,hp:110,style:3},
-    {n:"Modena F8",max:88,acc:15.0,grip:9.2,hp:90,style:4},
-    {n:"G-Wagen V8",max:62,acc:10.2,grip:6.8,hp:150,style:5}
+    {n:"Bavaria M4-R",max:74,acc:12.8,grip:8.2,hp:100,style:0},
+    {n:"Ingolstadt RS6",max:79,acc:13.4,grip:8.7,hp:115,style:1},
+    {n:"Stuttgart GT3",max:85,acc:14.2,grip:9.1,hp:95,style:2},
+    {n:"Affalterbach C63",max:77,acc:13.2,grip:7.6,hp:110,style:3},
+    {n:"Modena F8",max:89,acc:15.2,grip:9.3,hp:90,style:4},
+    {n:"G-Wagen V8",max:64,acc:10.6,grip:7.0,hp:150,style:5}
   ];
-
-  /* Route infinie sinueuse (autoroute Nord-Sud + autoroute Est-Ouest + boucles locales) */
-  function hwyX(z){return sin(z*0.0014)*260+sin(z*0.00045)*420}
-  function hwyZ(x){return cos(x*0.0013)*240+sin(x*0.0005)*380}
-
-  function roadInfo(x,z){
-    var dx1=abs(x-hwyX(z));
-    if(dx1<18)return{on:true,hwy:true,dist:dx1};
-    var dz1=abs(z-hwyZ(x));
-    if(dz1<18)return{on:true,hwy:true,dist:dz1};
-    /* Routes secondaires periodiques non quadrillees (courbes) */
-    var gx=abs(((x+sin(z*0.004)*90+180)%360+360)%360-180);
-    var gz=abs(((z+cos(x*0.004)*90+180)%360+360)%360-180);
-    var d=min(gx,gz);
-    if(d<8.5)return{on:true,hwy:false,dist:d};
-    return{on:false,hwy:false,dist:min(dx1,dz1,d)};
-  }
 
   function hash(ix,iz){
     var h=(ix*374761393+iz*668265263)^1274126177;
@@ -159,25 +174,80 @@ var World=(function(){
     return((h^(h>>>16))>>>0)/4294967295;
   }
 
+  /* Centres de villes repartis tous les 960m (avec une grande ville pres du depart) */
+  var CITY_SP=960;
+  function cityAt(cx,cz){
+    var h=hash(cx*73+5,cz*97+11);
+    /* Ville principale proche de (0,0) en (0, -240) */
+    if(cx===0&&cz===0)return{active:true,x:0,z:-240,rad:230};
+    if(h<0.58)return{active:true,x:cx*CITY_SP+(hash(cx,cz)-0.5)*160,z:cz*CITY_SP+(hash(cz,cx)-0.5)*160,rad:190+hash(cx+cz,1)*70};
+    return{active:false,x:cx*CITY_SP,z:cz*CITY_SP,rad:0};
+  }
+
+  function nearestCity(x,z){
+    var ccx=Math.round(x/CITY_SP),ccz=Math.round(z/CITY_SP);
+    var best=null,bestD=1e9;
+    for(var dx=-1;dx<=1;dx++)for(var dz=-1;dz<=1;dz++){
+      var c=cityAt(ccx+dx,ccz+dz);
+      if(!c.active)continue;
+      var d=Math.hypot(x-c.x,z-c.z);
+      if(d<bestD){bestD=d;best=c}
+    }
+    return best?{city:best,dist:bestD}:{city:null,dist:1e9};
+  }
+
+  function hwyX(z){return sin(z*0.0012)*280+sin(z*0.0004)*420}
+  function hwyZ(x){return cos(x*0.0011)*260+sin(x*0.00045)*380}
+
+  function roadInfo(x,z){
+    var dx1=abs(x-hwyX(z));
+    if(dx1<17)return{on:true,hwy:true,city:false,dist:dx1};
+    var dz1=abs(z-hwyZ(x));
+    if(dz1<17)return{on:true,hwy:true,city:false,dist:dz1};
+
+    var nc=nearestCity(x,z);
+    if(nc.city&&nc.dist<nc.city.rad){
+      /* Grille de rues urbaines autour du centre de la ville */
+      var lx=x-nc.city.x,lz=z-nc.city.z;
+      var rx=abs(((lx+60)%120+120)%120-60);
+      var rz=abs(((lz+60)%120+120)%120-60);
+      var dCity=min(rx,rz);
+      if(dCity<8.5)return{on:true,hwy:false,city:true,dist:dCity};
+    }
+
+    var gx=abs(((x+sin(z*0.003)*80+200)%400+400)%400-200);
+    var gz=abs(((z+cos(x*0.003)*80+200)%400+400)%400-200);
+    var d=min(gx,gz);
+    if(d<7.5)return{on:true,hwy:false,city:false,dist:d};
+    return{on:false,hwy:false,city:false,dist:min(dx1,dz1,nc.dist,d)};
+  }
+
   var cellCache={};
   function getCellObjects(cx,cz){
     var k=cx+","+cz;
     if(cellCache[k])return cellCache[k];
     var list=[],x0=cx*CELL,z0=cz*CELL;
-    for(var i=0;i<22;i++){
+    var nc=nearestCity(x0+CELL/2,z0+CELL/2);
+    var inCity=nc.city&&nc.dist<nc.city.rad+40;
+    var count=inCity?34:20;
+
+    for(var i=0;i<count;i++){
       var r1=hash(cx*31+i,cz*17+1);
       var r2=hash(cx*19+2,cz*29+i);
       var r3=hash(cx*13+i,cz*23+i);
       var ox=x0+r1*CELL,oz=z0+r2*CELL;
       var ri=roadInfo(ox,oz);
-      if(ri.on||ri.dist<24)continue;
-      if(r3<0.32){
-        /* Immeuble / batiment moderne */
-        var w=14+hash(i,cx)*16,d=14+hash(cz,i)*16,h=12+hash(cx+i,cz-i)*48;
-        list.push({box:true,x0:ox-w/2,x1:ox+w/2,z0:oz-d/2,z1:oz+d/2,h:h,tint:hash(i*3,cx+cz)});
+      if(ri.on||ri.dist<16)continue;
+
+      var cHere=nearestCity(ox,oz);
+      var isUrban=cHere.city&&cHere.dist<cHere.city.rad;
+      if(isUrban||r3<0.25){
+        var centerFactor=isUrban?clamp(1-cHere.dist/cHere.city.rad,0,1):0;
+        var w=13+hash(i,cx)*15,d=13+hash(cz,i)*15;
+        var h=isUrban?(16+centerFactor*56+hash(cx+i,cz-i)*28):(10+hash(cx+i,cz-i)*22);
+        list.push({box:true,x0:ox-w/2,x1:ox+w/2,z0:oz-d/2,z1:oz+d/2,h:h,tint:hash(i*3,cx+cz),urban:isUrban});
       }else{
-        /* Arbre */
-        list.push({box:false,x:ox,z:oz,r:0.65,s:0.9+r3*0.8});
+        list.push({box:false,x:ox,z:oz,r:0.65,s:0.9+r3*0.75});
       }
     }
     cellCache[k]=list;
@@ -185,8 +255,8 @@ var World=(function(){
   }
 
   function newCar(type){
-    var z=0,x=hwyX(z)+5;
-    return{type:type,x:x,z:z,h:0,vx:0,vz:0,st:0,dmg:0,dead:false};
+    var c0=cityAt(0,0);
+    return{type:type,x:c0.x,z:c0.z+40,h:0,vx:0,vz:0,st:0,dmg:0,dead:false};
   }
 
   function collideWorld(c){
@@ -230,7 +300,7 @@ var World=(function(){
     c.st+=clamp(inp.s-c.st,-DT*5.5,DT*5.5);
 
     var ri=roadInfo(c.x,c.z);
-    var surfaceMult=ri.hwy?1.08:(ri.on?1.0:0.65);
+    var surfaceMult=ri.hwy?1.1:(ri.on?1.0:0.65);
     var dmgMult=1-min(c.dmg,100)*0.0022;
     var top=m.max*surfaceMult*dmgMult;
     var acc=0;
@@ -263,7 +333,7 @@ var World=(function(){
     return hit;
   }
 
-  return{DT:DT,CELL:CELL,CARS:CARS,hwyX:hwyX,hwyZ:hwyZ,roadInfo:roadInfo,getCellObjects:getCellObjects,newCar:newCar,step:step};
+  return{DT:DT,CELL:CELL,CITY_SP:CITY_SP,CARS:CARS,cityAt:cityAt,nearestCity:nearestCity,hwyX:hwyX,hwyZ:hwyZ,roadInfo:roadInfo,getCellObjects:getCellObjects,newCar:newCar,step:step};
 })();
 
 /* ---------- WebGL Haute Nettete ---------- */
@@ -282,17 +352,17 @@ var PRE="#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\npreci
 var SKYF="uniform vec3 sun,top,hor,sunC;uniform float night;vec3 skyCol(vec3 d){float h=clamp(d.y,0.0,1.0);vec3 c=mix(hor,top,pow(h,0.52));float s=max(dot(d,sun),0.0);c+=sunC*(pow(s,650.0)*3.2+pow(s,9.0)*0.24)*(1.0-night*0.55);return c;}";
 var VS="attribute vec3 p,n,c;attribute float m;uniform mat4 vp,mm;uniform float dent;varying vec3 vW,vN,vC,vP;varying float vM,vD;void main(){vec3 q=p;if(dent>0.0&&abs(q.z)>1.15){float k=dent*(abs(q.z)-1.15);q.y-=k*0.24*abs(sin(q.x*9.0+q.z*7.0));q.z*=1.0-k*0.11*abs(sin(q.x*6.0+q.y*10.0));q.x+=k*0.08*sin(q.z*8.0);}vP=p;vD=dent;vec4 w=mm*vec4(q,1.0);vW=w.xyz;vN=mat3(mm)*n;vC=c;vM=m;gl_Position=vp*w;}";
 var FS=PRE+SKYF+"varying vec3 vW,vN,vC,vP;varying float vM,vD;uniform vec3 eye,paint,amb;uniform float brake,alpha,dens;uniform sampler2D noise;uniform vec4 lamp;"
-+"void main(){vec3 N=normalize(vN),V=normalize(eye-vW);int id=int(vM+0.5);vec3 base=vC;float refl=0.04,spec=0.08,gloss=28.0;vec3 emit=vec3(0.0);"
++"void main(){vec3 N=normalize(vN),V=normalize(eye-vW);int id=int(vM+0.5);vec3 base=vC;float refl=0.05,spec=0.08,gloss=28.0;vec3 emit=vec3(0.0);"
 +"float nz=texture2D(noise,vW.xz*0.14).r,nz2=texture2D(noise,vW.xz*0.008).r;"
-+"if(id==0){base=paint;refl=0.22;spec=1.6;gloss=160.0;if(vD>0.0){float s=step(1.0-vD*0.55,texture2D(noise,vec2(vP.z*0.6+vP.y,vP.x*0.75+vP.y*0.4)).r+0.2*step(1.1,abs(vP.z)));base=mix(base,vec3(0.07,0.065,0.06),s*0.9);refl*=1.0-s*0.85;spec*=1.0-s*0.85;}}"
-+"else if(id==1){base=vec3(0.02,0.035,0.055);refl=0.48;spec=1.8;gloss=280.0;}"
-+"else if(id==2){base=vec3(0.03);spec=0.18;}"
-+"else if(id==3){base=vec3(0.62,0.65,0.7);refl=0.52;spec=1.5;gloss=90.0;}"
-+"else if(id==4){base=vec3(0.85,0.9,0.96);refl=0.25;emit=vec3(0.95,0.97,1.0)*(0.45+night*1.2)*(vD>0.65&&vP.x>0.0?0.0:1.0);}"
-+"else if(id==5){base=vec3(0.42,0.015,0.015);refl=0.2;emit=vec3(1.0,0.03,0.02)*(0.25+night*0.6+brake*1.1);}"
++"if(id==0){base=paint;refl=0.25;spec=1.7;gloss=170.0;if(vD>0.0){float s=step(1.0-vD*0.55,texture2D(noise,vec2(vP.z*0.6+vP.y,vP.x*0.75+vP.y*0.4)).r+0.2*step(1.1,abs(vP.z)));base=mix(base,vec3(0.07,0.065,0.06),s*0.9);refl*=1.0-s*0.85;spec*=1.0-s*0.85;}}"
++"else if(id==1){base=vec3(0.02,0.035,0.055);refl=0.5;spec=1.9;gloss=290.0;}"
++"else if(id==2){base=vec3(0.028);spec=0.2;}"
++"else if(id==3){base=vec3(0.68,0.71,0.76);refl=0.56;spec=1.6;gloss=100.0;}"
++"else if(id==4){base=vec3(0.88,0.93,0.98);refl=0.25;emit=vec3(0.95,0.97,1.0)*(0.5+night*1.2)*(vD>0.65&&vP.x>0.0?0.0:1.0);}"
++"else if(id==5){base=vec3(0.45,0.015,0.015);refl=0.22;emit=vec3(1.0,0.03,0.02)*(0.28+night*0.65+brake*1.15);}"
 +"else if(id==6){base*=0.86+nz*0.28;spec=0.22;gloss=36.0;}"
 +"else if(id==7){base*=0.72+nz*0.28+nz2*0.42;}"
-+"else if(id==10){float wx=step(0.26,fract((vW.x+vW.z)/3.2)),wy=step(0.34,fract(vW.y/3.4));float win=wx*wy*step(abs(N.y),0.5);float on=step(0.6,texture2D(noise,floor(vec2((vW.x+vW.z)/3.2,vW.y/3.4))/64.0+0.007).r);base=mix(base,vec3(0.06,0.1,0.16),win);refl=win*0.35;spec=win;gloss=110.0;emit=vec3(1.0,0.78,0.42)*win*on*night*0.85;}"
++"else if(id==10){float wx=step(0.24,fract((vW.x+vW.z)/3.2)),wy=step(0.32,fract(vW.y/3.4));float win=wx*wy*step(abs(N.y),0.5);float on=step(0.58,texture2D(noise,floor(vec2((vW.x+vW.z)/3.2,vW.y/3.4))/64.0+0.007).r);base=mix(base,vec3(0.06,0.1,0.16),win);refl=win*0.35;spec=win;gloss=110.0;emit=vec3(1.0,0.78,0.42)*win*on*night*0.9;}"
 +"else if(id==11){emit=base*(0.45+night*1.1);}"
 +"float d=max(dot(N,sun),0.0);vec3 col=base*(amb*(0.78+0.22*N.y)+sunC*d);"
 +"vec3 R=reflect(-V,N);float fr=refl+(1.0-refl)*pow(1.0-max(dot(N,V),0.0),4.5)*(refl>0.1?0.85:0.05);"
@@ -331,20 +401,14 @@ quad(a,[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],c,m,[1,0,0]);quad(a,[x0,y0,z0
 function cone(a,x,y,z,r,h,sides,c,m,r2){r2=r2||0;for(var i=0;i<sides;i++){var t0=i/sides*TAU,t1=(i+1)/sides*TAU,tm=(t0+t1)/2,sl=(r-r2)/h,n=[cos(tm),sl,sin(tm)],l=sqrt(1+sl*sl);n=[n[0]/l,n[1]/l,n[2]/l];
 quad(a,[x+cos(t0)*r,y,z+sin(t0)*r],[x+cos(t1)*r,y,z+sin(t1)*r],[x+cos(t1)*r2,y+h,z+sin(t1)*r2],[x+cos(t0)*r2,y+h,z+sin(t0)*r2],c,m,n)}}
 
-/* ---------- 6 Voitures Haute Definition (sans marque deposee) ---------- */
+/* ---------- 6 Voitures 3D Detaillees (sans copyright) ---------- */
 function interp(k,z){if(z<=k[0][0])return k[0][1];for(var i=1;i<k.length;i++)if(z<=k[i][0]){var a=k[i-1],b=k[i],t=(z-a[0])/(b[0]-a[0]);return a[1]+(b[1]-a[1])*t}return k[k.length-1][1]}
 var SHAPES=[
-  /* 0: Bavaria M4-R (Coupe allemand muscle, double calandre, aileron fin) */
   {len:[-2.28,2.32],belt:[[-2.28,.88],[-1.95,1.03],[-1.2,1.04],[.2,.97],[1.3,.89],[2.0,.78],[2.32,.6]],wid:[[-2.28,.74],[-1.95,.95],[-1.35,1.03],[0,.95],[1.4,1.01],[1.98,.92],[2.32,.64]],cab:[[-1.72,1.02],[-.95,1.34],[-.25,1.41],[.3,1.37],[1.1,.91]],roof:[-.92,.26],axle:[-1.42,1.45],wr:.38,wing:1,grille:0},
-  /* 1: Ingolstadt RS6 (Break sportif large, calandre hexagonale) */
   {len:[-2.42,2.36],belt:[[-2.42,.96],[-2.15,1.08],[-1.2,1.07],[.4,1.0],[1.4,.91],[2.05,.8],[2.36,.62]],wid:[[-2.42,.78],[-2.05,.97],[-1.35,1.05],[0,.98],[1.4,1.04],[2.0,.94],[2.36,.66]],cab:[[-2.26,1.06],[-1.95,1.44],[-.9,1.49],[.3,1.45],[1.12,.93]],roof:[-1.95,.28],axle:[-1.48,1.48],wr:.39,wing:1,grille:1},
-  /* 2: Stuttgart GT3 (Coupe aerodynamique, gros aileron) */
   {len:[-2.22,2.28],belt:[[-2.22,.84],[-1.88,.98],[-1.1,.99],[.1,.88],[1.1,.78],[1.9,.66],[2.28,.48]],wid:[[-2.22,.76],[-1.85,.98],[-1.3,1.05],[0,.92],[1.4,1.01],[1.95,.88],[2.28,.6]],cab:[[-1.68,.97],[-.85,1.28],[-.15,1.33],[.35,1.29],[1.18,.82]],roof:[-.82,.3],axle:[-1.4,1.42],wr:.38,wing:2,grille:2},
-  /* 3: Affalterbach C63 (Berline sportive agressive) */
   {len:[-2.36,2.34],belt:[[-2.36,.92],[-2.05,1.06],[-1.2,1.06],[.4,.99],[1.4,.9],[2.02,.8],[2.34,.62]],wid:[[-2.36,.75],[-2.0,.94],[-1.35,1.01],[0,.95],[1.4,1.0],[1.98,.91],[2.34,.65]],cab:[[-1.78,1.04],[-1.05,1.41],[-.25,1.46],[.35,1.42],[1.12,.92]],roof:[-1.02,.3],axle:[-1.46,1.46],wr:.38,wing:1,grille:3},
-  /* 4: Modena F8 (Supercar basse moteur central) */
   {len:[-2.2,2.38],belt:[[-2.2,.86],[-1.9,.98],[-1.1,1.01],[0,.84],[1.0,.77],[1.75,.64],[2.38,.44]],wid:[[-2.2,.88],[-1.4,1.08],[-.35,.91],[.4,.93],[1.48,1.05],[2.38,.7]],cab:[[-1.58,.99],[-.65,1.22],[.05,1.25],[.42,1.2],[1.38,.72]],roof:[-.6,.26],axle:[-1.42,1.48],wr:.38,wing:2,grille:2},
-  /* 5: G-Wagen V8 (Gros 4x4 carre) */
   {len:[-2.32,2.3],belt:[[-2.32,1.14],[-2.1,1.24],[.8,1.2],[1.6,1.14],[2.1,1.02],[2.3,.84]],wid:[[-2.32,.88],[-2.0,1.01],[1.7,1.01],[2.3,.84]],cab:[[-2.24,1.2],[-2.02,1.88],[-1.0,1.95],[.4,1.91],[1.15,1.18]],roof:[-2.02,.4],axle:[-1.46,1.46],wr:.46,wing:0,grille:3}
 ];
 
@@ -376,14 +440,14 @@ function carBody(type){
     if(e<.32)b=max(b,low+(.32-e)*.68);
     return b;
   }
-  loft(a,stations(S.len[0],S.len[1],84),function(z){
+  loft(a,stations(S.len[0],S.len[1],96),function(z){
     var w=interp(S.wid,z),belt=interp(S.belt,z),b=bottom(z),y2=b+.06,y3=max(y2+.02,(low+belt)/2+.05),y4=max(y3+.02,belt-.08);
     belt=max(belt,y4+.02);
     return[[0,b],[w*.86,b],[w*.98,y2],[w,y3],[w*.98,y4],[w*.87,belt],[w*.52,belt+.042],[0,belt+.055]];
   },function(seg){return seg<1?2:0},col);
 
   var z0=S.cab[0][0],z1=S.cab[S.cab.length-1][0];
-  loft(a,stations(z0,z1,52),function(z){
+  loft(a,stations(z0,z1,56),function(z){
     var base=interp(S.belt,z)+.018,top=max(base+.015,interp(S.cab,z)),w=interp(S.wid,z)*.84,h=top-base,wt=w*(1-.26*clamp(h/.5,0,1));
     return[[w,base],[w+(wt-w)*.55,base+h*.62],[wt,base+h*.94],[wt*.72,top],[0,top+.022]];
   },function(seg,z){
@@ -393,40 +457,32 @@ function carBody(type){
   },col);
 
   var f=S.len[1],r=S.len[0],wf=interp(S.wid,f-.1),yf=interp(S.belt,f-.08),wr=interp(S.wid,r+.1),yr=interp(S.belt,r+.08);
-  /* Calandres distinctives sans logo */
   if(S.grille===0){
-    /* Double haricot style coupe bavarois */
     [-1,1].forEach(function(s){boxG(a,s*wf*.24,low+.24,f-.005,wf*.36,.22,.06,col,2);boxG(a,s*wf*.24,low+.24,f+.002,wf*.38,.24,.03,col,3)});
   }else if(S.grille===1){
-    /* Large calandre hexagonale */
     boxG(a,0,low+.23,f-.005,wf*1.15,.25,.06,col,2);boxG(a,0,low+.23,f+.002,wf*1.18,.27,.03,col,3);
   }else if(S.grille===3){
-    /* Calandre verticale chromee */
     boxG(a,0,low+.24,f-.005,wf*1.05,.24,.06,col,2);
     for(var g=-4;g<=4;g++)boxG(a,g*wf*.1,low+.24,f+.005,.025,.22,.03,col,3);
   }else{
-    /* Prises d'air sport basses */
     [-1,1].forEach(function(s){boxG(a,s*wf*.55,low+.16,f-.01,wf*.55,.15,.06,col,2)});
   }
 
+  /* Capot nervure + barres de toit + diffuseur */
   [-1,1].forEach(function(s){
-    /* Phares LED effiles */
+    boxG(a,s*wf*.34,yf+.03,(f+z1)/2,.05,.025,abs(f-z1)*.75,col,0);
+    if(type===1||type===5)boxG(a,s*wf*.58,interp(S.cab,-1.1)+.03,-1.1,.05,.03,1.4,col,3);
     boxG(a,s*wf*.64,yf-.09,f-.02,wf*.42,.075,.09,col,4);
-    /* Feux arriere LED */
     boxG(a,s*wr*.6,yr-.11,r+.01,wr*.52,.08,.07,col,5);
-    /* Retroviseurs sport */
     var zm=z1-.25,wm=interp(S.wid,zm),ym=interp(S.belt,zm)+.14;
     boxG(a,s*(wm+.11),ym,zm,.21,.1,.16,col,0);
     boxG(a,s*(wm-.02),ym-.04,zm,.14,.035,.06,col,2);
-    /* Bas de caisse + quadruple sortie echappement */
     boxG(a,s*(interp(S.wid,0)-.02),low+.05,0,.09,.11,(S.axle[1]-S.axle[0])-2*R,col,2);
     boxG(a,s*wr*.52,low+.11,r+.02,.12,.09,.12,col,3);
     boxG(a,s*wr*.36,low+.11,r+.02,.12,.09,.12,col,3);
   });
-  /* Diffuseur arriere & lame avant */
   boxG(a,0,low+.07,f-.01,wf*1.65,.06,.16,col,2);
   boxG(a,0,low+.14,r+.015,wr*1.6,.2,.08,col,2);
-
   if(S.wing){
     var h=S.wing===2?.24:.08;
     [-1,1].forEach(function(s){boxG(a,s*.58,yr+h/2-.02,r+.3,.06,h,.14,col,2)});
@@ -436,7 +492,7 @@ function carBody(type){
 }
 
 function wheelMesh(){
-  var a=[],prof=[[-.18,.74],[-.19,.9],[-.15,.99],[0,1],[.15,.99],[.19,.9],[.18,.74]],N=30,i,j;
+  var a=[],prof=[[-.18,.74],[-.19,.9],[-.15,.99],[0,1],[.15,.99],[.19,.9],[.18,.74]],N=34,i,j;
   for(i=0;i<N;i++){
     var t0=i/N*TAU,t1=(i+1)/N*TAU;
     for(j=0;j<prof.length-1;j++){
@@ -452,10 +508,10 @@ function wheelMesh(){
       tri(a,c(0,0,.19),c(.16,t0,.18),c(.16,t1,.18),[1,1,1],3,[s,0,0]);
     });
   }
-  for(i=0;i<5;i++)[-1,1].forEach(function(s){[-.14,.14].forEach(function(off){
-    var t=i/5*TAU+off,u=i/5*TAU+off*.45;
+  for(i=0;i<6;i++)[-1,1].forEach(function(s){[-.11,.11].forEach(function(off){
+    var t=i/6*TAU+off,u=i/6*TAU+off*.45;
     function c(r,g,x){return[s*x,cos(g)*r,sin(g)*r]}
-    quad(a,c(.12,u-.26,.175),c(.69,t-.06,.16),c(.69,t+.06,.16),c(.12,u+.26,.175),[1,1,1],3,[s,0,0]);
+    quad(a,c(.12,u-.22,.175),c(.69,t-.055,.16),c(.69,t+.055,.16),c(.12,u+.22,.175),[1,1,1],3,[s,0,0]);
   })});
   return mesh(a);
 }
@@ -467,22 +523,20 @@ var CUBE_PART=(function(){var a=[];boxG(a,0,0,0,1,1,1,[1,.55,.1],11);return mesh
 var CUBE_SMOKE=(function(){var a=[];cone(a,0,-.5,0,.35,.5,8,[.32,.32,.35],8,.65);cone(a,0,0,0,.65,.5,8,[.38,.38,.4],8,.25);return mesh(a)})();
 var COLORS=[[.02,.12,.48],[.62,.015,.02],[.82,.84,.86],[.015,.015,.02],[.92,.48,.01],[.02,.28,.12],[.28,.3,.34],[.38,.03,.45]];
 
-/* ---------- Chunks dynamiques du monde infini ---------- */
+/* ---------- Chunks : Villes + Autoroutes + Campagne ---------- */
 var chunkMeshes={};
-var PAL=[[.52,.42,.34],[.26,.33,.42],[.48,.22,.16],[.62,.58,.5],[.16,.19,.24],[.4,.42,.45]];
+var PAL=[[.54,.44,.35],[.26,.34,.44],[.5,.22,.16],[.64,.6,.52],[.16,.2,.26],[.42,.44,.48]];
 
 function getChunkMesh(cx,cz){
   var k=cx+","+cz;
   if(chunkMeshes[k])return chunkMeshes[k];
   var a=[],C=World.CELL,x0=cx*C,z0=cz*C,step=20;
-  /* Sol herbe */
   quad(a,[x0,0,z0+C],[x0+C,0,z0+C],[x0+C,0,z0],[x0,0,z0],[.12,.22,.07],7,[0,1,0]);
 
-  /* Autoroute Nord-Sud (4 voies + bande centrale + glissieres + lampadaires) */
+  /* Autoroute Nord-Sud */
   for(var z=z0;z<z0+C;z+=step){
     var z1=z+step,xa=World.hwyX(z),xb=World.hwyX(z1),w=17;
     quad(a,[xa-w,.04,z],[xb-w,.04,z1],[xb+w,.04,z1],[xa+w,.04,z],[.075,.078,.085],6,[0,1,0]);
-    /* Lignes blanches laterales & pointilles */
     [-w+.6,w-.6].forEach(function(o){
       quad(a,[xa+o-.2,.06,z],[xb+o-.2,.06,z1],[xb+o+.2,.06,z1],[xa+o+.2,.06,z],[.85,.86,.88],8,[0,1,0]);
     });
@@ -491,7 +545,6 @@ function getChunkMesh(cx,cz){
         quad(a,[xa+o-.18,.06,z],[xb+o-.18,.06,z1],[xb+o+.18,.06,z1],[xa+o+.18,.06,z],[.85,.86,.88],8,[0,1,0]);
       });
     }
-    /* Terre-plein central */
     quad(a,[xa-.35,.28,z],[xb-.35,.28,z1],[xb+.35,.28,z1],[xa+.35,.28,z],[.45,.46,.48],8,[0,1,0]);
     if(Math.floor(z/60)%2===0){
       cone(a,xa,0,z,.16,7.5,5,[.15,.16,.18],3,.1);
@@ -508,17 +561,28 @@ function getChunkMesh(cx,cz){
     });
   }
 
-  /* Routes secondaires sinueuses */
-  for(var s=0;s<C;s+=step){
-    var rz=z0+s,rz1=rz+step;
-    var gx=Math.round((x0+C/2+sin(rz*0.004)*90)/360)*360-sin(rz*0.004)*90;
-    var gx1=Math.round((x0+C/2+sin(rz1*0.004)*90)/360)*360-sin(rz1*0.004)*90;
-    if(gx>=x0-20&&gx<=x0+C+20&&abs(gx-World.hwyX(rz))>24){
-      quad(a,[gx-7,.035,rz],[gx1-7,.035,rz1],[gx1+7,.035,rz1],[gx+7,.035,rz],[.09,.092,.1],6,[0,1,0]);
+  /* Rues de ville si une ville est proche */
+  var nc=World.nearestCity(x0+C/2,z0+C/2);
+  if(nc.city&&nc.dist<nc.city.rad+C){
+    var cty=nc.city;
+    for(var rl=-360;rl<=360;rl+=120){
+      var rx=cty.x+rl,rz=cty.z+rl;
+      if(rx>=x0-16&&rx<=x0+C+16){
+        quad(a,[rx-8.5,.048,z0],[rx+8.5,.048,z0],[rx+8.5,.048,z0+C],[rx-8.5,.048,z0+C],[.08,.084,.092],6,[0,1,0]);
+        quad(a,[rx-9.6,.06,z0],[rx-8.5,.06,z0],[rx-8.5,.06,z0+C],[rx-9.6,.06,z0+C],[.32,.34,.36],8,[0,1,0]);
+        quad(a,[rx+8.5,.06,z0],[rx+9.6,.06,z0],[rx+9.6,.06,z0+C],[rx+8.5,.06,z0+C],[.32,.34,.36],8,[0,1,0]);
+        for(var lp=z0+20;lp<z0+C;lp+=60){
+          cone(a,rx+10.2,0,lp,.14,6.5,5,[.14,.15,.17],3,.09);
+          boxG(a,rx+10.2,6.6,lp,.9,.2,.42,[1,.8,.45],11);
+        }
+      }
+      if(rz>=z0-16&&rz<=z0+C+16){
+        quad(a,[x0,.048,rz-8.5],[x0+C,.048,rz-8.5],[x0+C,.048,rz+8.5],[x0,.048,rz+8.5],[.08,.084,.092],6,[0,1,0]);
+      }
     }
   }
 
-  /* Batiments & arbres du chunk */
+  /* Batiments & arbres */
   var objs=World.getCellObjects(cx,cz);
   for(var i=0;i<objs.length;i++){
     var o=objs[i];
@@ -539,49 +603,77 @@ function getChunkMesh(cx,cz){
   return m;
 }
 
-/* ---------- Audio : moteur + chocs + explosion ---------- */
-var AC=null,osc=null,osc2=null,gain=null,filt=null;
+/* ---------- Audio : Moteur + Collisions + Explosion (iOS Safari fiable) ---------- */
+var AC=null,osc1=null,osc2=null,subOsc=null,gain=null,filt=null,audioReady=false;
 function audioOn(){
   try{
     if(!AC){
-      AC=new(window.AudioContext||window.webkitAudioContext)();
-      osc=AC.createOscillator();osc.type="sawtooth";
-      osc2=AC.createOscillator();osc2.type="triangle";
-      filt=AC.createBiquadFilter();filt.type="lowpass";
-      gain=AC.createGain();gain.gain.value=0;
-      osc.connect(filt);osc2.connect(filt);filt.connect(gain);gain.connect(AC.destination);
-      osc.start();osc2.start();
+      var Ctx=window.AudioContext||window.webkitAudioContext;
+      if(!Ctx)return;
+      AC=new Ctx();
+      osc1=AC.createOscillator();osc1.type="sawtooth";
+      osc2=AC.createOscillator();osc2.type="square";
+      subOsc=AC.createOscillator();subOsc.type="triangle";
+      var mix2=AC.createGain();mix2.gain.value=0.35;
+      var mixSub=AC.createGain();mixSub.gain.value=0.55;
+      filt=AC.createBiquadFilter();filt.type="lowpass";filt.frequency.value=260;
+      gain=AC.createGain();gain.gain.value=0.0001;
+      osc1.connect(filt);
+      osc2.connect(mix2);mix2.connect(filt);
+      subOsc.connect(mixSub);mixSub.connect(filt);
+      filt.connect(gain);gain.connect(AC.destination);
+      osc1.start();osc2.start();subOsc.start();
+      audioReady=true;
     }
-    if(AC.state==="suspended")AC.resume();
-  }catch(e){AC=null}
+    if(AC.state==="suspended"){
+      AC.resume().then(function(){audioReady=true}).catch(function(){});
+    }else if(AC.state==="running"){
+      audioReady=true;
+    }
+  }catch(e){}
 }
+
 function playCrash(v){
-  if(!AC)return;
-  var now=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();
-  o.type="sawtooth";o.frequency.setValueAtTime(110,now);o.frequency.exponentialRampToValueAtTime(28,now+0.28);
-  g.gain.setValueAtTime(min(0.45,v/45),now);g.gain.exponentialRampToValueAtTime(0.001,now+0.3);
-  o.connect(g);g.connect(AC.destination);o.start(now);o.stop(now+0.3);
-}
-function playExplosion(){
-  if(!AC)return;
+  audioOn();
+  if(!AC||!audioReady)return;
   var now=AC.currentTime;
-  /* Bruit blanc filtre + basse lourde */
-  var buf=AC.createBuffer(1,AC.sampleRate*1.2,AC.sampleRate),data=buf.getChannelData(0);
-  for(var i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*Math.exp(-i/(AC.sampleRate*0.35));
-  var src=AC.createBufferSource();src.buffer=buf;
-  var lp=AC.createBiquadFilter();lp.type="lowpass";lp.frequency.setValueAtTime(520,now);lp.frequency.exponentialRampToValueAtTime(60,now+1.1);
-  var g=AC.createGain();g.gain.setValueAtTime(0.85,now);g.gain.exponentialRampToValueAtTime(0.001,now+1.15);
-  src.connect(lp);lp.connect(g);g.connect(AC.destination);src.start(now);
+  var o=AC.createOscillator(),g=AC.createGain();
+  o.type="sawtooth";
+  o.frequency.setValueAtTime(125,now);
+  o.frequency.exponentialRampToValueAtTime(26,now+0.28);
+  g.gain.setValueAtTime(min(0.55,max(0.15,v/35)),now);
+  g.gain.exponentialRampToValueAtTime(0.001,now+0.3);
+  o.connect(g);g.connect(AC.destination);
+  o.start(now);o.stop(now+0.31);
 }
-function gearOf(v){var m=World.CARS[me.type].max,g=1+Math.floor(clamp(v/m,0,.999)*6),lo=(g-1)*m/6;return{g:g,rpm:clamp(.28+(v-lo)/(m/6)*.68,.2,1)}}
+
+function playExplosion(){
+  audioOn();
+  if(!AC||!audioReady)return;
+  var now=AC.currentTime;
+  var len=Math.floor(AC.sampleRate*1.25);
+  var buf=AC.createBuffer(1,len,AC.sampleRate),data=buf.getChannelData(0);
+  for(var i=0;i<len;i++)data[i]=(Math.random()*2-1)*Math.exp(-i/(AC.sampleRate*0.36));
+  var src=AC.createBufferSource();src.buffer=buf;
+  var lp=AC.createBiquadFilter();lp.type="lowpass";
+  lp.frequency.setValueAtTime(640,now);lp.frequency.exponentialRampToValueAtTime(55,now+1.15);
+  var g=AC.createGain();g.gain.setValueAtTime(0.9,now);g.gain.exponentialRampToValueAtTime(0.001,now+1.2);
+  src.connect(lp);lp.connect(g);g.connect(AC.destination);
+  src.start(now);
+}
+
+function gearOf(v){var m=World.CARS[me.type].max,g=1+Math.floor(clamp(v/m,0,.999)*6),lo=(g-1)*m/6;return{g:g,rpm:clamp(.26+(v-lo)/(m/6)*.72,.2,1)}}
 function updateSound(){
-  if(!AC)return;
-  var v=Math.hypot(me.vx,me.vz),g=gearOf(v),on=mode==="drive"&&!me.dead;
-  var baseFreq=42+g.rpm*105+me.type*5;
-  osc.frequency.value=baseFreq;
-  osc2.frequency.value=baseFreq*0.5;
-  filt.frequency.value=240+g.rpm*820;
-  gain.gain.value=on?(held.gas?0.08:0.036):0;
+  if(!AC||!audioReady)return;
+  var v=Math.hypot(me.vx,me.vz),g=gearOf(v),on=(mode==="drive"&&!me.dead)||mode==="garage";
+  var rev=mode==="garage"?(0.28+0.12*sin(TIME*2.5)):g.rpm;
+  var baseFreq=44+rev*115+me.type*6;
+  osc1.frequency.setTargetAtTime(baseFreq,AC.currentTime,0.04);
+  osc2.frequency.setTargetAtTime(baseFreq*1.5,AC.currentTime,0.04);
+  subOsc.frequency.setTargetAtTime(baseFreq*0.5,AC.currentTime,0.04);
+  filt.frequency.setTargetAtTime(220+rev*950+(held.gas?260:0),AC.currentTime,0.05);
+  var targetVol=!on?0.0001:(mode==="garage"?0.025:(held.gas?0.11:0.045));
+  gain.gain.setTargetAtTime(targetVol,AC.currentTime,0.06);
 }
 
 /* ---------- Etat, camera libre & particules ---------- */
@@ -593,27 +685,27 @@ var parts=[];
 
 function say(t,s){$("msg").textContent=t;msgT=s||3}
 function spawnPart(x,y,z,vx,vy,vz,life,kind){
-  if(parts.length>260)parts.shift();
+  if(parts.length>280)parts.shift();
   parts.push({x:x,y:y,z:z,vx:vx,vy:vy,vz:vz,life:life,max:life,kind:kind});
 }
 function explodeCar(){
   playExplosion();
-  for(var i=0;i<75;i++){
-    var a=Math.random()*TAU,sp=4+Math.random()*22,up=3+Math.random()*16;
-    spawnPart(me.x,0.9,me.z,cos(a)*sp,up,sin(a)*sp,0.8+Math.random()*0.9,i<45?1:0);
+  for(var i=0;i<80;i++){
+    var a=Math.random()*TAU,sp=4+Math.random()*24,up=3+Math.random()*17;
+    spawnPart(me.x,0.9,me.z,cos(a)*sp,up,sin(a)*sp,0.85+Math.random()*0.95,i<48?1:0);
   }
   setTimeout(function(){
     if(me.dead){mode="dead";release();show();}
   },850);
 }
 
-/* ---------- Tactile multi-touch + rotation camera libre + manette ---------- */
+/* ---------- Tactile multi-touch + camera libre + manette ---------- */
 var held={left:0,right:0,gas:0,brake:0,hand:0},keys={},pad={s:0,t:0,b:0,k:0},padPrev=[];
 var HOLD=["left","right","gas","brake","hand"];
 var TAP={
-  cam:function(){opt.cam=(opt.cam+1)%3;camOrbit.yaw=0},
-  reset:function(){if(!me.dead){me.dmg=0;me.vx=me.vz=0;me.x=World.hwyX(me.z)+5;me.h=0;say("Voiture réparée",2)}},
-  menuBtn:function(){pauseToggle()}
+  cam:function(){audioOn();opt.cam=(opt.cam+1)%3;camOrbit.yaw=0},
+  reset:function(){audioOn();if(!me.dead){me.dmg=0;me.vx=me.vz=0;var nc=World.nearestCity(me.x,me.z);me.x=nc.city&&nc.dist<nc.city.rad+80?nc.city.x:World.hwyX(me.z);me.h=0;say("Voiture réparée",2)}},
+  menuBtn:function(){audioOn();pauseToggle()}
 };
 function paint(){HOLD.forEach(function(k){$(k).className="c"+(held[k]?" on":"")})}
 var touchHeld={},camTouchId=null,camLastX=0,camLastY=0;
@@ -654,21 +746,20 @@ function touches(e){
   touchHeld=t;
   HOLD.forEach(function(k){held[k]=touchHeld[k]?1:0});
   paint();
-  var el=e.target,inPanel=false;
-  while(el&&el!==document.body){if(el.classList&&el.classList.contains("panel"))inPanel=true;el=el.parentNode}
-  if(!inPanel&&e.cancelable)e.preventDefault();
+  var el=e.target,inOverlay=false;
+  while(el&&el!==document.body){if(el.classList&&(el.classList.contains("panel")||el.id==="fullMapOverlay"))inOverlay=true;el=el.parentNode}
+  if(!inOverlay&&e.cancelable)e.preventDefault();
 }
 ["touchstart","touchmove","touchend","touchcancel"].forEach(function(n){document.addEventListener(n,touches,{passive:false})});
 
-/* Souris sur PC pour tourner la camera aussi */
 var mouseDrag=false;
 cv.addEventListener("mousedown",function(e){audioOn();mouseDrag=true;camLastX=e.clientX;camLastY=e.clientY});
 window.addEventListener("mousemove",function(e){if(!mouseDrag)return;camOrbit.yaw-=(e.clientX-camLastX)*0.006;camOrbit.pitch=clamp(camOrbit.pitch+(e.clientY-camLastY)*0.004,0.04,0.65);camLastX=e.clientX;camLastY=e.clientY;camOrbit.userTimer=2.5});
 window.addEventListener("mouseup",function(){mouseDrag=false});
-document.addEventListener("mousedown",function(e){var id=controlAt(e.clientX,e.clientY);if(id){if(TAP[id])TAP[id]();else held[id]=1;paint()}});
+document.addEventListener("mousedown",function(e){var id=controlAt(e.clientX,e.clientY);if(id){audioOn();if(TAP[id])TAP[id]();else held[id]=1;paint()}});
 document.addEventListener("mouseup",function(){HOLD.forEach(function(k){held[k]=0});paint()});
 
-window.addEventListener("keydown",function(e){audioOn();keys[e.code]=true;if(e.repeat)return;if(e.code==="KeyC")TAP.cam();if(e.code==="KeyR")TAP.reset();if(e.code==="Escape")pauseToggle()});
+window.addEventListener("keydown",function(e){audioOn();keys[e.code]=true;if(e.repeat)return;if(e.code==="KeyC")TAP.cam();if(e.code==="KeyR")TAP.reset();if(e.code==="KeyM")toggleFullMap();if(e.code==="Escape")pauseToggle()});
 window.addEventListener("keyup",function(e){keys[e.code]=false});
 function release(){keys={};touchHeld={};camTouchId=null;HOLD.forEach(function(k){held[k]=0});paint()}
 
@@ -688,7 +779,7 @@ function readPad(){
 }
 
 function currentInput(){
-  var d=mode==="drive"&&!me.dead;
+  var d=mode==="drive"&&!me.dead&&$("fullMapOverlay").style.display!=="flex";
   var s=(held.right||keys.KeyD||keys.ArrowRight?1:0)-(held.left||keys.KeyA||keys.ArrowLeft?1:0)+pad.s;
   return{
     t:d&&(held.gas||pad.t||keys.KeyW||keys.ArrowUp)?1:0,
@@ -734,7 +825,6 @@ function advance(dt){
   body.roll+=(clamp(-me.st*f*.0016,-.05,.05)-body.roll)*sm;
   body.spin+=f*dt/SHAPES[me.type].wr;
 
-  /* Fumee drift & fumee moteur abime */
   var drift=abs(l)>5&&abs(f)>8;
   if(mode==="drive"&&!me.dead&&drift&&Math.random()<dt*45){
     spawnPart(me.x-sin(me.h)*1.6,0.28,me.z-cos(me.h)*1.6,(Math.random()-.5),1+Math.random(),(Math.random()-.5),0.9,0);
@@ -792,8 +882,8 @@ function render(dt){
   var e=ENV[opt.h],cam,target,fov=1.0;
   if(mode==="garage"){
     var ang=camOrbit.yaw+2.4;
-    cam=[me.x+sin(ang)*6.8,1.85+sin(camOrbit.pitch)*1.4,me.z+cos(ang)*6.8];
-    target=[me.x,.72,me.z];fov=.82;
+    cam=[me.x+sin(ang)*6.5,1.8+sin(camOrbit.pitch)*1.3,me.z+cos(ang)*6.5];
+    target=[me.x,.72,me.z];fov=.8;
   }else{
     var sp=Math.hypot(me.vx,me.vz);
     camSmoothH+=angDiff(me.h,camSmoothH)*min(1,(dt||.016)*6);
@@ -823,13 +913,11 @@ function render(dt){
   gl.uniform1f(u.alpha,1);gl.uniform1f(u.brake,0);gl.uniform1f(u.dens,0.0011);
   gl.uniform4f(u.lamp,me.x+sin(me.h)*12,0,me.z+cos(me.h)*12,e.night>.2&&!me.dead?1.5*e.night:0);
 
-  /* Rendu des chunks autour de la voiture */
   var cx0=Math.floor(me.x/World.CELL),cz0=Math.floor(me.z/World.CELL);
   for(var dx=-3;dx<=3;dx++)for(var dz=-3;dz<=3;dz++){
     draw(getChunkMesh(cx0+dx,cz0+dz),IDENT,u.mm);
   }
 
-  /* Ombre douce sous la voiture */
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
   [1,.82,.64].forEach(function(s,i){
     var m=pose(me.x,.07+i*.004,me.z,me.h,0,0);
@@ -857,8 +945,111 @@ function render(dt){
   });
 }
 
-/* ---------- HUD minimaliste & carte sans quadrillage ---------- */
-var mc=$("map").getContext("2d"),hudT=0;
+/* ---------- Mini-carte & Carte complete au clic ---------- */
+var mc=$("map").getContext("2d"),fmc=$("fullMapCv").getContext("2d"),hudT=0;
+var fullMapPan={x:0,y:0,zoom:1,drag:false,lx:0,ly:0};
+
+function drawMapCanvas(g,w,h,scale,cx,cz,rotPlayer){
+  g.clearRect(0,0,w,h);
+  g.fillStyle="#0b121b";
+  g.fillRect(0,0,w,h);
+  g.save();
+  g.translate(w/2,h/2);
+  if(rotPlayer)g.rotate(me.h);
+
+  /* Zones de villes */
+  var cSp=World.CITY_SP;
+  var ccx=Math.round(cx/cSp),ccz=Math.round(cz/cSp);
+  for(var dx=-2;dx<=2;dx++)for(var dz=-2;dz<=2;dz++){
+    var cty=World.cityAt(ccx+dx,ccz+dz);
+    if(!cty.active)continue;
+    var px=(cty.x-cx)*scale,py=(cty.z-cz)*scale,pr=cty.rad*scale;
+    g.fillStyle="rgba(255,255,255,0.08)";
+    g.beginPath();g.arc(px,py,pr,0,TAU);g.fill();
+    g.strokeStyle="rgba(255,255,255,0.22)";
+    g.lineWidth=1.5;
+    g.stroke();
+  }
+
+  /* Autoroute Nord-Sud */
+  g.strokeStyle="#ffd23c";g.lineWidth=max(2,scale*24);g.beginPath();
+  for(var dz2=-1600;dz2<=1600;dz2+=80){
+    var wz=cz+dz2,wx=World.hwyX(wz);
+    var x1=(wx-cx)*scale,y1=(wz-cz)*scale;
+    if(dz2===-1600)g.moveTo(x1,y1);else g.lineTo(x1,y1);
+  }
+  g.stroke();
+
+  /* Autoroute Est-Ouest */
+  g.strokeStyle="#ff9500";g.lineWidth=max(2,scale*24);g.beginPath();
+  for(var dx2=-1600;dx2<=1600;dx2+=80){
+    var wx2=cx+dx2,wz2=World.hwyZ(wx2);
+    var x2=(wx2-cx)*scale,y2=(wz2-cz)*scale;
+    if(dx2===-1600)g.moveTo(x2,y2);else g.lineTo(x2,y2);
+  }
+  g.stroke();
+
+  /* Joueur */
+  var jx=(me.x-cx)*scale,jy=(me.z-cz)*scale;
+  g.save();
+  g.translate(jx,jy);
+  if(!rotPlayer)g.rotate(-me.h);
+  g.fillStyle="#58d0ff";
+  g.beginPath();g.moveTo(0,-8);g.lineTo(6,7);g.lineTo(0,4);g.lineTo(-6,7);g.closePath();g.fill();
+  g.restore();
+
+  g.restore();
+}
+
+function renderFullMap(){
+  var sc=0.26*fullMapPan.zoom;
+  drawMapCanvas(fmc,900,900,sc,me.x+fullMapPan.x,me.z+fullMapPan.y,false);
+}
+
+function toggleFullMap(){
+  audioOn();
+  var ov=$("fullMapOverlay");
+  if(ov.style.display==="flex"){
+    ov.style.display="none";
+  }else{
+    fullMapPan.x=0;fullMapPan.y=0;
+    ov.style.display="flex";
+    renderFullMap();
+  }
+}
+
+$("map").addEventListener("click",function(e){e.stopPropagation();toggleFullMap()});
+$("map").addEventListener("touchend",function(e){e.preventDefault();e.stopPropagation();toggleFullMap()},{passive:false});
+$("closeMapBtn").onclick=toggleFullMap;
+$("zoomMapBtn").onclick=function(){
+  fullMapPan.zoom=fullMapPan.zoom===1?1.5:(fullMapPan.zoom===1.5?2.2:1);
+  $("zoomMapBtn").textContent="Zoom x"+fullMapPan.zoom;
+  renderFullMap();
+};
+
+$("fullMapCv").addEventListener("touchstart",function(e){
+  if(e.touches.length===1){fullMapPan.drag=true;fullMapPan.lx=e.touches[0].clientX;fullMapPan.ly=e.touches[0].clientY}
+},{passive:true});
+$("fullMapCv").addEventListener("touchmove",function(e){
+  if(!fullMapPan.drag||e.touches.length!==1)return;
+  var dx=e.touches[0].clientX-fullMapPan.lx,dy=e.touches[0].clientY-fullMapPan.ly;
+  fullMapPan.lx=e.touches[0].clientX;fullMapPan.ly=e.touches[0].clientY;
+  var sc=0.26*fullMapPan.zoom;
+  fullMapPan.x-=dx/sc*2.2;fullMapPan.y-=dy/sc*2.2;
+  renderFullMap();
+},{passive:true});
+$("fullMapCv").addEventListener("touchend",function(){fullMapPan.drag=false});
+$("fullMapCv").addEventListener("mousedown",function(e){fullMapPan.drag=true;fullMapPan.lx=e.clientX;fullMapPan.ly=e.clientY});
+window.addEventListener("mousemove",function(e){
+  if(!fullMapPan.drag||$("fullMapOverlay").style.display!=="flex")return;
+  var dx=e.clientX-fullMapPan.lx,dy=e.clientY-fullMapPan.ly;
+  fullMapPan.lx=e.clientX;fullMapPan.ly=e.clientY;
+  var sc=0.26*fullMapPan.zoom;
+  fullMapPan.x-=dx/sc*2.2;fullMapPan.y-=dy/sc*2.2;
+  renderFullMap();
+});
+window.addEventListener("mouseup",function(){fullMapPan.drag=false});
+
 function updateHud(){
   var v=Math.hypot(me.vx,me.vz),g=gearOf(v),f=me.vx*sin(me.h)+me.vz*cos(me.h);
   var G=f<-0.5?"R":v<0.5?"N":g.g;
@@ -872,39 +1063,17 @@ function updateHud(){
   $("dmgFill").style.width=hp+"%";
   $("dmgFill").style.background=hp>55?"#4be37a":(hp>25?"#ffd23c":"#ff3b30");
 
-  /* Mini-carte circulaire fluide (autoroutes uniquement, zero quadrillage) */
-  mc.clearRect(0,0,212,212);
+  var ri=World.roadInfo(me.x,me.z);
+  $("zoneTag").textContent=ri.hwy?TXT.hwy:(ri.city?TXT.city:TXT.road);
+
+  mc.clearRect(0,0,208,208);
   mc.save();
-  mc.beginPath();mc.arc(106,106,102,0,TAU);mc.clip();
-  mc.translate(106,106);
-  mc.rotate(me.h);
-  var sc=0.14;
-
-  /* Autoroute Nord-Sud */
-  mc.strokeStyle="#ffd23c";mc.lineWidth=4.5;mc.beginPath();
-  for(var dz=-800;dz<=800;dz+=80){
-    var wz=me.z+dz,wx=World.hwyX(wz);
-    var px=-(wx-me.x)*sc,py=-dz*sc;
-    if(dz===-800)mc.moveTo(px,py);else mc.lineTo(px,py);
-  }
-  mc.stroke();
-
-  /* Autoroute Est-Ouest */
-  mc.strokeStyle="#ff9500";mc.lineWidth=4;mc.beginPath();
-  for(var dx=-800;dx<=800;dx+=80){
-    var wx2=me.x+dx,wz2=World.hwyZ(wx2);
-    var px2=-dx*sc,py2=-(wz2-me.z)*sc;
-    if(dx===-800)mc.moveTo(px2,py2);else mc.lineTo(px2,py2);
-  }
-  mc.stroke();
+  mc.beginPath();mc.arc(104,104,100,0,TAU);mc.clip();
+  drawMapCanvas(mc,208,208,0.13,me.x,me.z,true);
   mc.restore();
-
-  /* Fleche joueur au centre */
-  mc.fillStyle="#58d0ff";
-  mc.beginPath();mc.moveTo(106,96);mc.lineTo(112,113);mc.lineTo(106,109);mc.lineTo(100,113);mc.closePath();mc.fill();
 }
 
-/* ---------- Menus ---------- */
+/* ---------- Menus & Garage ---------- */
 function show(){
   document.body.className=mode==="drive"?"drive":"";
   $("garage").style.display=mode==="garage"?"flex":"none";
@@ -913,34 +1082,35 @@ function show(){
   $("carTitle").textContent=World.CARS[opt.car].n;
   Array.prototype.forEach.call(document.querySelectorAll("[data-q]"),function(b){b.className=+b.getAttribute("data-q")===opt.q?"sel":""});
   Array.prototype.forEach.call(document.querySelectorAll("[data-h]"),function(b){b.className=+b.getAttribute("data-h")===opt.h?"sel":""});
-  Array.prototype.forEach.call($("cars").children,function(b,i){b.className=i===opt.car?"sel":""});
+  Array.prototype.forEach.call($("cars").children,function(card,i){card.className="carCard"+(i===opt.car?" sel":"")});
   Array.prototype.forEach.call($("colors").children,function(b,i){b.className="sw"+(i===opt.color?" sel":"");b.style.borderWidth=i===opt.color?"3px":"1px"});
 }
-function startDrive(){mode="drive";release();camSmoothH=me.h;camOrbit.yaw=0;body.prevF=0;show()}
+function startDrive(){mode="drive";release();camSmoothH=me.h;camOrbit.yaw=0;body.prevF=0;show();updateHud()}
 function toGarage(){mode="garage";release();me=World.newCar(opt.car);parts=[];show()}
 function pauseToggle(){if(mode==="drive"){mode="pause";release();show()}else if(mode==="pause")startDrive()}
 
 World.CARS.forEach(function(c,i){
-  var b=document.createElement("button");
-  b.textContent=c.n+" · "+Math.round(c.max*3.6)+" km/h";
-  b.onclick=function(){opt.car=i;me=World.newCar(i);show()};
-  $("cars").appendChild(b);
+  var card=document.createElement("button");
+  card.className="carCard";
+  card.innerHTML='<span class="cname">'+c.n+'</span><span class="cstats">'+Math.round(c.max*3.6)+' km/h · HP '+c.hp+'</span>';
+  card.onclick=function(){audioOn();opt.car=i;me=World.newCar(i);show()};
+  $("cars").appendChild(card);
 });
 COLORS.forEach(function(c,i){
   var b=document.createElement("button");
   b.style.background="rgb("+c.map(function(v){return Math.round(Math.pow(v,.55)*255)}).join(",")+")";
-  b.onclick=function(){opt.color=i;show()};
+  b.onclick=function(){audioOn();opt.color=i;show()};
   $("colors").appendChild(b);
 });
 
-$("playBtn").onclick=function(){audioOn();me=World.newCar(opt.car);startDrive();say(TXT.hwy,3)};
+$("playBtn").onclick=function(){audioOn();me=World.newCar(opt.car);startDrive();say(TXT.city+" · "+TXT.hwy,3)};
 $("resume").onclick=startDrive;
 $("toGarage").onclick=toGarage;
 $("respawnBtn").onclick=function(){audioOn();me=World.newCar(opt.car);parts=[];startDrive()};
 $("deadGarageBtn").onclick=toGarage;
 
-Array.prototype.forEach.call(document.querySelectorAll("[data-q]"),function(b){b.onclick=function(){opt.q=+b.getAttribute("data-q");resize();show()}});
-Array.prototype.forEach.call(document.querySelectorAll("[data-h]"),function(b){b.onclick=function(){opt.h=+b.getAttribute("data-h");show()}});
+Array.prototype.forEach.call(document.querySelectorAll("[data-q]"),function(b){b.onclick=function(){audioOn();opt.q=+b.getAttribute("data-q");resize();show()}});
+Array.prototype.forEach.call(document.querySelectorAll("[data-h]"),function(b){b.onclick=function(){audioOn();opt.h=+b.getAttribute("data-h");show()}});
 
 var last=0;
 function frame(now){
