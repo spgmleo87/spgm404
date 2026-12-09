@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Brumaire">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache">
 <script>
-var BUILD="2026-12-09-3";
+var BUILD="2026-12-09-8";
 /* mise a jour automatique : l'icone de l'ecran d'accueil garde l'ancienne page en cache, on compare avec la version en ligne */
 (function(){try{if(location.protocol==="file:"||!window.fetch)return;
 fetch(location.pathname+"?nocache="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){
@@ -114,7 +114,8 @@ body.pause #wheelBox,body.dead #wheelBox,body.garageShop #wheelBox{display:none!
 @keyframes run{to{background-position:0 44px}}
 body.start .c,body.start .hud,body.start #wheelBox{display:none!important}
 body.rot{right:auto;bottom:auto;transform-origin:0 0}
-body.rot #fullMapCv{width:min(68vw,48vh,520px);height:min(68vw,48vh,520px)}
+body.rot #fullMapCv{width:min(78vw,56vh,520px);height:min(78vw,56vh,520px)}body.rot #fullMapLegend{display:none}
+@media(max-height:450px){body:not(.rot) #fullMapCv{width:min(86vw,76vh,520px);height:min(86vw,76vh,520px)}body:not(.rot) #fullMapLegend{display:none}}
 </style>
 </head>
 <body class="drive">
@@ -153,7 +154,7 @@ body.rot #fullMapCv{width:min(68vw,48vh,520px);height:min(68vw,48vh,520px)}
   <div id="fullMapBar">
     <span id="fullMapLegend">Clique/touche sur la carte pour poser un GPS · Jaune : autoroute · Blanc : ville · Beige : campagne · G : garage · S : essence</span>
     <button id="clearGpsBtn">Effacer GPS</button>
-    <button id="zoomMapBtn">Zoom x1.5</button>
+    <button id="zoomOutBtn">−</button><button id="zoomMapBtn">+</button><button id="franceBtn">France</button>
     <button id="closeMapBtn">Fermer</button>
   </div>
 </div>
@@ -1167,7 +1168,7 @@ function computeAutoInput(){
   if(routeI>=route.length-3&&left<14){if(spd<2){arrive();return{t:0,b:0,k:0,s:0}}return{t:0,b:1,k:0,s:0}}
   function ahead(dist){var px=me.x,pz=me.z,d=0;for(var i=routeI+1;i<route.length;i++){d+=Math.hypot(route[i][0]-px,route[i][1]-pz);px=route[i][0];pz=route[i][1];if(d>=dist)break}return[px,pz]}
   var a=ahead(9+spd*.45),b=ahead(24+spd*1.3),h=Math.atan2(a[0]-me.x,a[1]-me.z),err=angDiff(h,me.h),bend=abs(angDiff(Math.atan2(b[0]-a[0],b[1]-a[1]),h));
-  var limit=min(abs(err)>.5?7:abs(err)>.2?14:30,bend>1?8:bend>.5?14:bend>.25?21:30);
+  var limit=min(abs(err)>.5?7:abs(err)>.2?15:38,bend>1?8:bend>.5?15:bend>.25?24:38);
   limit=min(limit,6+left*.25);
   return{t:spd<limit?1:0,b:spd>limit+3?1:0,k:0,s:clamp(-err*2.8,-1,1)};
 }
@@ -1472,7 +1473,29 @@ function drawMapCanvas(g,w,h,scale,cx,cz,rotPlayer,isFull){
   g.restore();
 }
 
+
+var FR={out:[[2.37,51.05],[1.85,50.95],[1.6,50.73],[1.55,50.2],[1.08,49.93],[0.1,49.5],[-1.6,49.67],[-1.85,49.2],[-1.5,48.65],[-2.0,48.65],[-3.45,48.8],[-4.75,48.45],[-4.7,48.03],[-3.4,47.73],[-3.1,47.5],[-2.2,47.28],[-2.15,46.9],[-1.15,46.15],[-1.1,45.6],[-1.2,44.7],[-1.4,43.5],[-1.78,43.35],[-0.7,43.05],[0.7,42.8],[1.45,42.6],[1.75,42.45],[3.17,42.43],[3.03,42.7],[3.1,43.3],[3.7,43.4],[4.5,43.4],[5.35,43.25],[5.95,43.1],[6.75,43.4],[7.27,43.7],[7.5,43.78],[7.0,44.2],[6.85,44.85],[7.05,45.1],[6.8,45.8],[7.0,46.0],[6.1,46.2],[6.45,46.45],[6.95,47.0],[7.6,47.6],[7.55,48.3],[8.2,48.97],[6.37,49.46],[5.8,49.55],[5.4,49.55],[4.85,50.1],[4.15,49.95],[3.6,50.4],[3.2,50.75],[2.6,50.85]],
+ cors:[[9.35,42.98],[9.5,42.6],[9.55,42.1],[9.4,41.4],[9.2,41.38],[8.8,41.6],[8.6,42.3],[8.65,42.65],[9.2,42.75]],
+ cities:[["Paris",2.35,48.86],["Lyon",4.84,45.76],["Marseille",5.37,43.30],["Toulouse",1.44,43.60],["Nice",7.27,43.70],["Nantes",-1.55,47.22],["Strasbourg",7.75,48.58],["Bordeaux",-0.58,44.84],["Lille",3.06,50.63],["Rennes",-1.68,48.11],["Montpellier",3.88,43.61],["Brest",-4.49,48.39],["Dijon",5.04,47.32],["Clermont-Ferrand",3.08,45.78]]};
+function worldToLonLat(x,z){var lat=48.86+z/111000;return[2.35-x/(111000*Math.cos(lat*Math.PI/180)),lat]}
+function drawFranceMap(g){
+  var K=.688,PPD=80,C0=[2.25,46.2],z=fullMapPan.zoom,p=worldToLonLat(me.x,me.z);
+  var t=Math.min(1,Math.max(0,z-1)),cx=C0[0]+(p[0]-C0[0])*t,cy=C0[1]+(p[1]-C0[1])*t,S=PPD*z;
+  function PX(l){return 450+(l-cx)*K*S}function PY(a){return 450-(a-cy)*S}
+  g.clearRect(0,0,900,900);g.fillStyle="#0e2236";g.fillRect(0,0,900,900);
+  g.strokeStyle="rgba(150,190,230,.12)";g.lineWidth=1;g.font="600 20px sans-serif";g.fillStyle="rgba(190,215,240,.5)";g.textAlign="left";
+  for(var lo=-6;lo<=10;lo+=2){g.beginPath();g.moveTo(PX(lo),0);g.lineTo(PX(lo),900);g.stroke();g.fillText(lo+"°",PX(lo)+3,890)}
+  for(var la=41;la<=52;la+=2){g.beginPath();g.moveTo(0,PY(la));g.lineTo(900,PY(la));g.stroke();g.fillText(la+"°",4,PY(la)-3)}
+  function poly(a){g.beginPath();a.forEach(function(q,i){if(i)g.lineTo(PX(q[0]),PY(q[1]));else g.moveTo(PX(q[0]),PY(q[1]))});g.closePath()}
+  g.lineJoin="round";g.fillStyle="#26452a";g.strokeStyle="#9fd0a0";g.lineWidth=3;poly(FR.out);g.fill();g.stroke();poly(FR.cors);g.fill();g.stroke();
+  g.textAlign="center";g.font="800 "+Math.round(20+z*3)+"px sans-serif";g.lineWidth=4;g.strokeStyle="#000";
+  FR.cities.forEach(function(c){var x=PX(c[1]),y=PY(c[2]);g.fillStyle="#ffd23c";g.beginPath();g.arc(x,y,4+z,0,TAU);g.fill();g.fillStyle="#fff";g.strokeText(c[0],x,y-9);g.fillText(c[0],x,y-9)});
+  var px=PX(p[0]),py=PY(p[1]);g.save();g.translate(px,py);g.rotate(-me.h);g.fillStyle="#58d0ff";g.strokeStyle="#04101c";g.lineWidth=2;g.beginPath();g.moveTo(0,-13);g.lineTo(9,10);g.lineTo(0,5);g.lineTo(-9,10);g.closePath();g.fill();g.stroke();g.restore();
+  var km=Math.round(Math.hypot(me.x,me.z)/1000);g.textAlign="center";g.fillStyle="#fff";g.strokeStyle="#000";g.lineWidth=4;g.font="800 24px sans-serif";var tx="Vous : "+km+" km de Paris (échelle réelle)";g.strokeText(tx,450,34);g.fillText(tx,450,34);
+}
+function setMapZoom(z){fullMapPan.zoom=Math.max(.4,Math.min(8,z));$("zoomMapBtn").title="x"+fullMapPan.zoom.toFixed(1);renderFullMap()}
 function renderFullMap(){
+  if(fullMapPan.france){drawFranceMap(fmc);return}
   var sc=0.25*fullMapPan.zoom;
   drawMapCanvas(fmc,900,900,sc,me.x+fullMapPan.x,me.z+fullMapPan.y,false,true);
 }
@@ -1483,7 +1506,7 @@ function toggleFullMap(){
   if(ov.style.display==="flex"){
     ov.style.display="none";
   }else{
-    fullMapPan.x=0;fullMapPan.y=0;
+    fullMapPan.x=0;fullMapPan.y=0;fullMapPan.france=false;fullMapPan.zoom=1;$("franceBtn").textContent="France";
     ov.style.display="flex";
     renderFullMap();
   }
@@ -1503,11 +1526,15 @@ $("map").addEventListener("click",function(e){e.stopPropagation();toggleFullMap(
 $("map").addEventListener("touchend",function(e){e.preventDefault();e.stopPropagation();toggleFullMap()},{passive:false});
 $("closeMapBtn").onclick=toggleFullMap;
 $("clearGpsBtn").onclick=function(){clearGPSPoint();renderFullMap()};
-$("zoomMapBtn").onclick=function(){
-  fullMapPan.zoom=fullMapPan.zoom===1?1.5:(fullMapPan.zoom===1.5?2.2:1);
-  $("zoomMapBtn").textContent="Zoom x"+fullMapPan.zoom;
-  renderFullMap();
-};
+$("zoomMapBtn").onclick=function(){setMapZoom(fullMapPan.zoom*1.5)};
+$("zoomOutBtn").onclick=function(){setMapZoom(fullMapPan.zoom/1.5)};
+$("franceBtn").onclick=function(){fullMapPan.france=!fullMapPan.france;fullMapPan.zoom=1;$("franceBtn").textContent=fullMapPan.france?"Carte locale":"France";renderFullMap()};
+$("fullMapCv").addEventListener("wheel",function(e){e.preventDefault();setMapZoom(fullMapPan.zoom*(e.deltaY<0?1.2:1/1.2))},{passive:false});
+var pinchD=0;
+$("fullMapCv").addEventListener("touchstart",function(e){if(e.touches.length===2){pinchD=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);fullMapPan.moved=true;fullMapPan.drag=false}},{passive:true});
+$("fullMapCv").addEventListener("touchmove",function(e){if(e.touches.length===2&&pinchD>0){var d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);setMapZoom(fullMapPan.zoom*d/pinchD);pinchD=d;fullMapPan.moved=true}},{passive:true});
+$("fullMapCv").addEventListener("touchend",function(e){if(e.touches.length<2)pinchD=0},{passive:true});
+
 
 $("fullMapCv").addEventListener("touchstart",function(e){
   if(e.touches.length===1){
@@ -1521,13 +1548,13 @@ $("fullMapCv").addEventListener("touchmove",function(e){
   if(Math.hypot(dx,dy)>6)fullMapPan.moved=true;
   fullMapPan.lx=e.touches[0].clientX;fullMapPan.ly=e.touches[0].clientY;
   var sc=0.25*fullMapPan.zoom;
-  if(turned){var t_=dx;dx=dy;dy=-t_}var px=900/$("fullMapCv").getBoundingClientRect().width;fullMapPan.x+=dx*px/sc;fullMapPan.y+=dy*px/sc;
+  if(turned){var t_=dx;dx=dy;dy=-t_}var px=900/$("fullMapCv").getBoundingClientRect().width;if(!fullMapPan.france){fullMapPan.x+=dx*px/sc;fullMapPan.y+=dy*px/sc}
   renderFullMap();
 },{passive:true});
 $("fullMapCv").addEventListener("touchend",function(e){
   if(fullMapPan.drag&&!fullMapPan.moved&&e.changedTouches.length){
     var pos=fullMapPosFromEvent(e.changedTouches[0].clientX,e.changedTouches[0].clientY);
-    setGPSPoint(pos.x,pos.z,"GPS posé sur la carte");
+    if(!fullMapPan.france)setGPSPoint(pos.x,pos.z,"GPS posé sur la carte");
     renderFullMap();
   }
   fullMapPan.drag=false;
@@ -1541,13 +1568,13 @@ window.addEventListener("mousemove",function(e){
   if(Math.hypot(dx,dy)>5)fullMapPan.moved=true;
   fullMapPan.lx=e.clientX;fullMapPan.ly=e.clientY;
   var sc=0.25*fullMapPan.zoom;
-  if(turned){var t_=dx;dx=dy;dy=-t_}var px=900/$("fullMapCv").getBoundingClientRect().width;fullMapPan.x+=dx*px/sc;fullMapPan.y+=dy*px/sc;
+  if(turned){var t_=dx;dx=dy;dy=-t_}var px=900/$("fullMapCv").getBoundingClientRect().width;if(!fullMapPan.france){fullMapPan.x+=dx*px/sc;fullMapPan.y+=dy*px/sc}
   renderFullMap();
 });
 window.addEventListener("mouseup",function(e){
   if(fullMapPan.drag&&!fullMapPan.moved&&$("fullMapOverlay").style.display==="flex"&&e.target===$("fullMapCv")){
     var pos=fullMapPosFromEvent(e.clientX,e.clientY);
-    setGPSPoint(pos.x,pos.z,"GPS posé sur la carte");
+    if(!fullMapPan.france)setGPSPoint(pos.x,pos.z,"GPS posé sur la carte");
     renderFullMap();
   }
   fullMapPan.drag=false;
@@ -1702,10 +1729,19 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-q]"),function(b){b
 Array.prototype.forEach.call(document.querySelectorAll("[data-h]"),function(b){b.onclick=function(){audioOn();saveState.h=+b.getAttribute("data-h");persistSave();show()}});
 
 var last=0;
+/* qualite adaptative : si l'appareil est trop lent pendant les premieres secondes de conduite, on baisse un cran */
+var aq={t:0,n:0,s:0,done:false};
+function adaptQ(dt){
+  if(aq.done||mode!=="drive")return;
+  aq.t+=dt;if(aq.t<1.5)return;
+  aq.s+=dt;aq.n++;
+  if(aq.s>=4){aq.done=true;var avg=aq.s/aq.n;if(avg>.034&&saveState.q>0){saveState.q--;resize();persistSave();say("Appareil lent : qualité réduite automatiquement ("+["Basse","Moyenne","Haute"][saveState.q]+")",3.5);show()}}
+}
 function frame(now){
   requestAnimationFrame(frame);
   var dt=last?clamp((now-last)/1000,0,.1):.016;last=now;
   readPad();advance(dt);render(dt);updateSound();
+  adaptQ(dt);
   hudT-=dt;if(mode==="drive"&&hudT<=0){hudT=.1;updateHud()}
 }
 resize();show();updateHud();
@@ -1714,7 +1750,7 @@ function launch(){
   audioOn();
   /* plein ecran et verrouillage paysage quand le navigateur le permet (pas sur iPhone) */
   try{var el=document.documentElement,req=el.requestFullscreen;if(req&&window.matchMedia("(pointer:coarse)").matches){var p=req.call(el);if(p&&p.then)p.then(function(){if(screen.orientation&&screen.orientation.lock)screen.orientation.lock("landscape").catch(function(){})}).catch(function(){})}}catch(e){}
-  $("splash").style.display="none";startDrive();resize();
+  var sp0=$("splash");sp0.style.transition="opacity .45s";sp0.style.opacity="0";sp0.style.pointerEvents="none";setTimeout(function(){sp0.style.display="none"},480);startDrive();resize();
   say("Pose un point GPS sur la carte, puis AUTO pour t'y faire conduire",4);
 }
 $("play").onclick=launch;
