@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Brumaire">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache">
 <script>
-var BUILD="2026-12-09-8";
+var BUILD="2026-12-09-9";
 /* mise a jour automatique : l'icone de l'ecran d'accueil garde l'ancienne page en cache, on compare avec la version en ligne */
 (function(){try{if(location.protocol==="file:"||!window.fetch)return;
 fetch(location.pathname+"?nocache="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){
@@ -333,13 +333,45 @@ var World=(function(){
   var KINDS=[KIND.hv,KIND.hh,KIND.cv,KIND.ch];
   function curve(K,k,s){return(k+K.off)*SP+K.a*sin(s*K.f+k*K.p)+K.b*sin(s*K.g+k*K.q)}
   function slope(K,k,s){return K.a*K.f*cos(s*K.f+k*K.p)+K.b*K.g*cos(s*K.g+k*K.q)}
-  var cityCache={},cityNames=["Brumaire","Valnoir","Clairport","Hautefeu","Rocbleu","Miravent","Sombreval","Aigueclaire","Montgivre","Port-Ambre","Fauvelle","Orsemont"];
-  function cityAt(k,m){
-    var key=k+","+m,c=cityCache[key];if(c!==undefined)return c;
-    c=null;
+
+  /* ===== FRANCE : 1 unite = FRM metres ; l'origine (0,0) est Paris ; x vers l'OUEST, z vers le NORD ===== */
+  var FRM=5;
+  var FROUT=[[2.37,51.05],[1.85,50.95],[1.6,50.73],[1.55,50.2],[1.08,49.93],[0.1,49.5],[-1.6,49.67],[-1.85,49.2],[-1.5,48.65],[-2.0,48.65],[-3.45,48.8],[-4.75,48.45],[-4.7,48.03],[-3.4,47.73],[-3.1,47.5],[-2.2,47.28],[-2.15,46.9],[-1.15,46.15],[-1.1,45.6],[-1.2,44.7],[-1.4,43.5],[-1.78,43.35],[-0.7,43.05],[0.7,42.8],[1.45,42.6],[1.75,42.45],[3.17,42.43],[3.03,42.7],[3.1,43.3],[3.7,43.4],[4.5,43.4],[5.35,43.25],[5.95,43.1],[6.75,43.4],[7.27,43.7],[7.5,43.78],[7.0,44.2],[6.85,44.85],[7.05,45.1],[6.8,45.8],[7.0,46.0],[6.1,46.2],[6.45,46.45],[6.95,47.0],[7.6,47.6],[7.55,48.3],[8.2,48.97],[6.37,49.46],[5.8,49.55],[5.4,49.55],[4.85,50.1],[4.15,49.95],[3.6,50.4],[3.2,50.75],[2.6,50.85]];
+  var FRCORS=[[9.35,42.98],[9.5,42.6],[9.55,42.1],[9.4,41.4],[9.2,41.38],[8.8,41.6],[8.6,42.3],[8.65,42.65],[9.2,42.75]];
+  /* villes reelles, des plus grandes aux plus petites : nom, longitude, latitude */
+  var FRCITIES=[["Paris",2.35,48.86],["Marseille",5.37,43.30],["Lyon",4.84,45.76],["Toulouse",1.44,43.60],["Nice",7.27,43.70],["Nantes",-1.55,47.22],["Montpellier",3.88,43.61],["Strasbourg",7.75,48.58],["Bordeaux",-0.58,44.84],["Lille",3.06,50.63],["Rennes",-1.68,48.11],["Reims",4.03,49.26],["Saint-Étienne",4.39,45.44],["Le Havre",0.11,49.49],["Toulon",5.93,43.12],["Grenoble",5.72,45.19],["Dijon",5.04,47.32],["Angers",-0.55,47.47],["Nîmes",4.36,43.84],["Clermont-Ferrand",3.08,45.78],["Le Mans",0.20,48.00],["Aix-en-Provence",5.45,43.53],["Brest",-4.49,48.39],["Tours",0.69,47.39],["Amiens",2.30,49.89],["Limoges",1.26,45.83],["Annecy",6.13,45.90],["Perpignan",2.90,42.70],["Metz",6.18,49.12],["Besançon",6.02,47.24],["Orléans",1.91,47.90],["Rouen",1.10,49.44],["Mulhouse",7.34,47.75],["Caen",-0.37,49.18],["Nancy",6.18,48.69],["Avignon",4.81,43.95],["Poitiers",0.34,46.58],["La Rochelle",-1.15,46.16],["Calais",1.86,50.95],["Dunkerque",2.38,51.03],["Cherbourg",-1.62,49.64],["Lorient",-3.37,47.75],["Quimper",-4.10,47.99],["Saint-Malo",-2.02,48.65],["Bayonne",-1.47,43.49],["Pau",-0.37,43.30],["Ajaccio",8.74,41.92],["Bastia",9.45,42.70],["Carcassonne",2.35,43.21],["Valence",4.89,44.93],["Chambéry",5.92,45.57],["Cannes",7.01,43.55],["Troyes",4.08,48.30],["Chartres",1.49,48.45],["Bourges",2.40,47.08],["Nevers",3.16,46.99],["Auxerre",3.57,47.80],["Colmar",7.36,48.08],["Arras",2.78,50.29],["Valenciennes",3.52,50.36],["Boulogne-sur-Mer",1.61,50.73],["Albi",2.15,43.93],["Agen",0.62,44.20],["Périgueux",0.72,45.18],["Angoulême",0.16,45.65],["Brive-la-Gaillarde",1.53,45.16],["Cahors",1.44,44.45],["Montauban",1.35,44.02],["Béziers",3.22,43.34],["Narbonne",3.00,43.18],["Sète",3.70,43.40],["Arles",4.63,43.68],["Gap",6.08,44.56],["Briançon",6.64,44.90],["Digne-les-Bains",6.24,44.09],["Mâcon",4.83,46.31],["Bourg-en-Bresse",5.23,46.20],["Lons-le-Saunier",5.55,46.67],["Épinal",6.45,48.17],["Charleville-Mézières",4.72,49.77],["Laon",3.62,49.56],["Beauvais",2.08,49.43],["Évreux",1.15,49.02],["Alençon",0.09,48.43],["Laval",-0.77,48.07],["Vannes",-2.76,47.66],["Saint-Brieuc",-2.76,48.51],["Niort",-0.46,46.32],["La Roche-sur-Yon",-1.43,46.67],["Saint-Nazaire",-2.21,47.27],["Dax",-1.05,43.71],["Tarbes",0.07,43.23],["Foix",1.61,42.97],["Mende",3.50,44.52],["Aurillac",2.44,44.93],["Le Puy-en-Velay",3.88,45.04],["Moulins",3.33,46.57],["Roanne",4.07,46.04],["Vichy",3.43,46.13],["Châteauroux",1.69,46.81],["Blois",1.34,47.59],["Saumur",-0.08,47.26],["Compiègne",2.83,49.42],["Saint-Quentin",3.29,49.85],["Dieppe",1.08,49.92],["Abbeville",1.83,50.11],["Lens",2.83,50.43],["Béthune",2.64,50.53],["Douai",3.08,50.37],["Cambrai",3.23,50.18],["Maubeuge",3.97,50.28],["Saint-Omer",2.25,50.75],["Le Touquet",1.59,50.52]];
+  var VILLAGES=["Saint-Martin","Villers","Neuville","Beaulieu","Montfort","Châteauneuf","Saint-Pierre","La Chapelle","Les Granges","Saint-Jean","Sainte-Colombe","Bellevue","Mont-Saint-Éloi","Vieux-Moulin","Villeneuve","Saint-Aubin","Le Plessis","Fontaine","Marcq","Saint-Léger","Hautmont","Beauvoir","Bois-Grenier","Les Aubiers","Saint-Gilles","Rocquefort","Lamotte","Cormeilles","Saint-Hilaire","Ormesson","Bonneval","Vauchelles","Sainte-Croix","La Neuville","Saint-Sauveur","Maisoncelles","Pontarlier-le-Haut","Saint-Denis","Les Essarts","Valmont","Bréville","Saint-Maurice","Longueval","Mesnil","Saint-Étienne-du-Bois","Courcelles","Saint-Georges","Bouvignies","Thiers-sur-Marne","Auvillers","Saint-Rémy","Le Breuil","Châtillon","Saint-Laurent","Montreuil-aux-Lions","Saint-Vaast","Rosières","Airaines","Saint-Valery","Vaux","Saint-Amand","Lagny","Roye","Montigny","Saint-Germain","Villiers","Sainte-Marie","Chaumont-en-Vexin","Les Mées","Saint-Christophe","Aubigny","Saint-Julien","Verneuil","Ferrières","Saint-Clément","Bouillé","Vieille-Église","Saint-Nicolas","Cernay","Saint-André","Mareuil","Saint-Paul","Pouilly","Saint-Cyr","Saint-Mamert","Louvigny","Lézignan","Saint-Ouen","Sainte-Foy","Aigrefeuille","Saint-Michel","Mirepoix","Saint-Loup","Gruissan","Vézelay","Sarlat","Saint-Pol","Joinville","Monbazillac","Saint-Savin","Cadenet","Sainte-Livrade"];
+  function fx_(lon,lat){return-(lon-2.35)*111000*Math.cos(lat*PI/180)/FRM}
+  function fz_(lat){return(lat-48.86)*111000/FRM}
+  function toPoly(P){return P.map(function(q){return[fx_(q[0],q[1]),fz_(q[1])]})}
+  var FRP=toPoly(FROUT),FRC=toPoly(FRCORS);
+  function bbox(P){var b=[1e18,-1e18,1e18,-1e18];P.forEach(function(q){b[0]=Math.min(b[0],q[0]);b[1]=Math.max(b[1],q[0]);b[2]=Math.min(b[2],q[1]);b[3]=Math.max(b[3],q[1])});return b}
+  var FRB=bbox(FRP),FCB=bbox(FRC);
+  function pip(P,x,z){var ins=false;for(var i=0,j=P.length-1;i<P.length;j=i++){var xi=P[i][0],zi=P[i][1],xj=P[j][0],zj=P[j][1];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)ins=!ins}return ins}
+  function inFrance(x,z){return(x>=FRB[0]&&x<=FRB[1]&&z>=FRB[2]&&z<=FRB[3]&&pip(FRP,x,z))||(x>=FCB[0]&&x<=FCB[1]&&z>=FCB[2]&&z<=FCB[3]&&pip(FRC,x,z))}
+  function cityFits(x,z){return inFrance(x,z)&&inFrance(x+300,z)&&inFrance(x-300,z)&&inFrance(x,z+300)&&inFrance(x,z-300)}
+  /* route ou autoroute : une ligne sur quatre est une autoroute, les autres sont des departementales */
+  function kt(K,k){return K.t==="hwy"&&(k&3)?"country":K.t}
+  var cityCache={},cityNamesOld=["Brumaire","Valnoir","Clairport","Hautefeu","Rocbleu","Miravent","Sombreval","Aigueclaire","Montgivre","Port-Ambre","Fauvelle","Orsemont"];
+  var claimed=null;
+  function rawCity(k,m){
     if((k===0&&m===0)||hash(k*73+5,m*97+11)<.62){
       var x=k*SP,z=m*SP;for(var i=0;i<12;i++){x=curve(KIND.hv,k,z);z=curve(KIND.hh,m,x)}
-      c={x:x,z:z,k:k,m:m,rad:200,rot:hash(k+3,m+9)*TAU,style:(k===0&&m===0)?0:Math.floor(hash(k*11+4,m*23+8)*3.999),name:(k===0&&m===0)?"Brumaire":cityNames[Math.floor(hash(k*7,m*13)*cityNames.length)]}}
+      if(!cityFits(x,z))return null;
+      return{x:x,z:z,k:k,m:m,rad:200,rot:hash(k+3,m+9)*TAU,style:(k===0&&m===0)?1:Math.floor(hash(k*11+4,m*23+8)*3.999),name:VILLAGES[Math.floor(hash(k*7,m*13)*VILLAGES.length)],real:false}}
+    return null}
+  /* chaque ville reelle prend la ville generee la plus proche de sa vraie position */
+  function claimAll(){
+    claimed={};
+    FRCITIES.forEach(function(rc){
+      var tx=fx_(rc[1],rc[2]),tz=fz_(rc[2]),k0=Math.round(tx/SP),m0=Math.round(tz/SP),best=null,bd=1e18;
+      for(var i=-4;i<=4;i++)for(var j=-4;j<=4;j++){var key=(k0+i)+","+(m0+j);if(claimed[key])continue;var c=rawCity(k0+i,m0+j);if(!c)continue;var d=Math.hypot(c.x-tx,c.z-tz);if(d<bd){bd=d;best=key}}
+      if(best)claimed[best]=rc[0]})}
+  function cityAt(k,m){
+    var key=k+","+m,c=cityCache[key];if(c!==undefined)return c;
+    if(!claimed)claimAll();
+    c=rawCity(k,m);
+    if(c&&claimed[key]){c.name=claimed[key];c.real=true;c.rad=240}
     cityCache[key]=c;return c}
   function nearestCity(x,z){var bk=Math.round(x/SP),bm=Math.round(z/SP),best=null,bd=1e9;
     for(var i=-1;i<=1;i++)for(var j=-1;j<=1;j++){var c=cityAt(bk+i,bm+j);if(!c)continue;var d=Math.hypot(x-c.x,z-c.z);if(d<bd){bd=d;best=c}}
@@ -369,8 +401,9 @@ var World=(function(){
   /* distance au bord de la route la plus proche (negative = sur la route) */
   function edge(x,z){
     var best={d:1e9,t:null};
+    if(!inFrance(x,z))return best;
     for(var i=0;i<4;i++){var K=KINDS[i],u=K.ver?x:z,s=K.ver?z:x,k0=Math.round(u/SP-K.off);
-      for(var k=k0-1;k<=k0+1;k++){var sl=slope(K,k,s),d=abs(u-curve(K,k,s))/sqrt(1+sl*sl)-HW[K.t];if(d<best.d){best.d=d;best.t=K.t}}}
+      for(var k=k0-1;k<=k0+1;k++){var tt=kt(K,k),sl=slope(K,k,s),d=abs(u-curve(K,k,s))/sqrt(1+sl*sl)-HW[tt];if(d<best.d){best.d=d;best.t=tt}}}
     var dc=cityEdge(x,z);if(dc<best.d){best.d=dc;best.t="city"}
     return best}
   function roadInfo(x,z){var e=edge(x,z),on=e.d<0;return{on:on,hwy:on&&e.t==="hwy",city:on&&e.t==="city",dist:e.d}}
@@ -380,8 +413,10 @@ var World=(function(){
     KINDS.forEach(function(K){
       var u0=K.ver?x0:z0,u1=K.ver?x1:z1,s0=K.ver?z0:x0,s1=K.ver?z1:x1;
       for(var k=Math.floor((u0-260)/SP-K.off);k<=Math.ceil((u1+260)/SP-K.off);k++){
-        var pts=[];for(var i=Math.floor(s0/STEP)-1;i<=Math.ceil(s1/STEP)+1;i++){var s=i*STEP,v=curve(K,k,s);pts.push(K.ver?[v,s]:[s,v])}
-        out.push({t:K.t,w:HW[K.t],pts:pts})}});
+        var tt=kt(K,k),run=[];
+        for(var i=Math.floor(s0/STEP)-1;i<=Math.ceil(s1/STEP)+1;i++){var s=i*STEP,v=curve(K,k,s),p=K.ver?[v,s]:[s,v];
+          if(inFrance(p[0],p[1]))run.push(p);else{if(run.length>1)out.push({t:tt,w:HW[tt],pts:run});run=[]}}
+        if(run.length>1)out.push({t:tt,w:HW[tt],pts:run})}});
     for(var k=Math.floor((x0-400)/SP);k<=Math.ceil((x1+400)/SP);k++)for(var m=Math.floor((z0-400)/SP);m<=Math.ceil((z1+400)/SP);m++){
       var c=cityAt(k,m);if(!c||c.x+250<x0||c.x-250>x1||c.z+250<z0||c.z-250>z1)continue;
       streets(c).forEach(function(p){out.push({t:"city",w:HW.city,pts:p})})}
@@ -408,6 +443,7 @@ var World=(function(){
     var near=nearestCity(x0+CELL/2,z0+CELL/2),urban=near.city&&near.dist<420;
     for(i=0;i<(urban?150:70);i++){
       var ox=x0+16+hash(cx*31+i,cz*17+1)*(CELL-32),oz=z0+16+hash(cx*19+2,cz*29+i)*(CELL-32),r3=hash(cx*13+i,cz*23+i);
+      if(!inFrance(ox,oz))continue;
       var c=nearestCity(ox,oz),inside=c.city&&inCity(c.city,ox,oz),st=inside?c.city.style:-1;
       if(inside||r3<.035){
         var w=9+hash(i,cx)*13,d=9+hash(cz,i)*13;
@@ -462,12 +498,12 @@ var World=(function(){
     l*=Math.exp(-(inp.k?1.25:m.grip*(ri.on?1:.65))*DT);
     c.h-=c.st*clamp(f/7.5,-1,1)*(inp.k?2.75:2.05)/(1+abs(f)/42)*DT;
     c.vx=fx*f+rx*l;c.vz=fz*f+rz*l;
-    var hit=0;for(var n=0;n<2;n++){c.x+=c.vx*DT/2;c.z+=c.vz*DT/2;hit=max(hit,collideWorld(c))}
+    var hit=0,wasIn=inFrance(c.x,c.z);for(var n=0;n<2;n++){var ox_=c.x,oz_=c.z;c.x+=c.vx*DT/2;c.z+=c.vz*DT/2;if(wasIn&&!inFrance(c.x,c.z)){c.x=ox_;c.z=oz_;c.vx*=-.35;c.vz*=-.35;c.sea=true}hit=max(hit,collideWorld(c))}
     var spd=sqrt(c.vx*c.vx+c.vz*c.vz);
     if(inp.t&&hasFuel&&spd>1)c.fuel=max(0,c.fuel-DT*(.16+spd*.0045));
     if(hit>5){c.dmg=min(100,c.dmg+(hit-5)*1.55*(100/m.hp));if(c.dmg>=100){c.dead=true;c.vx*=.2;c.vz*=.2}}
     return hit}
-  return{DT:DT,CELL:CELL,SP:SP,CARS:CARS,cityEdge:cityEdge,streets:streets,inCity:inCity,reach:reach,hash:hash,cityAt:cityAt,nearestCity:nearestCity,edge:edge,roadInfo:roadInfo,roads:roads,nearestRoad:nearestRoad,getCellPOIs:getCellPOIs,findNearestPOI:findNearestPOI,getCellObjects:getCellObjects,forget:forget,newCar:newCar,step:step}
+  return{DT:DT,CELL:CELL,SP:SP,CARS:CARS,cityEdge:cityEdge,streets:streets,inCity:inCity,reach:reach,hash:hash,cityAt:cityAt,nearestCity:nearestCity,edge:edge,roadInfo:roadInfo,roads:roads,nearestRoad:nearestRoad,getCellPOIs:getCellPOIs,findNearestPOI:findNearestPOI,getCellObjects:getCellObjects,forget:forget,newCar:newCar,step:step,inFrance:inFrance,FRDATA:{out:FROUT,cors:FRCORS,cities:FRCITIES,M:FRM},FRP:FRP,FRC:FRC,toLL:function(x,z){var lat=48.86+z*FRM/111000;return[2.35-x*FRM/(111000*Math.cos(lat*PI/180)),lat]},FRM:FRM}
 })();
 
 /* ---------- WebGL ---------- */
@@ -741,7 +777,7 @@ function getChunkMesh(cx,cz){
   var k=cx+","+cz;if(chunkMeshes[k])return chunkMeshes[k];
   var a=[],C=World.CELL,x0=cx*C,z0=cz*C,i,j,H=World.hash;
   function flat(x0_,x1_,z0_,z1_,y,c,m){quad(a,[x0_,y,z1_],[x1_,y,z1_],[x1_,y,z0_],[x0_,y,z0_],c,m,[0,1,0])}
-  for(i=0;i<4;i++)for(j=0;j<4;j++){var r=H(cx*4+i,cz*4+j),g=r<.12?[.3,.27,.07]:r<.2?[.2,.14,.08]:r<.55?[.1,.2,.06]:[.13,.24,.07];flat(x0+i*60,x0+i*60+60,z0+j*60,z0+j*60+60,-.2,g,7)}
+  for(i=0;i<4;i++)for(j=0;j<4;j++){var r=H(cx*4+i,cz*4+j),g=r<.12?[.3,.27,.07]:r<.2?[.2,.14,.08]:r<.55?[.1,.2,.06]:[.13,.24,.07];if(World.inFrance(x0+i*60+30,z0+j*60+30))flat(x0+i*60,x0+i*60+60,z0+j*60,z0+j*60+60,-.2,g,7);else flat(x0+i*60,x0+i*60+60,z0+j*60,z0+j*60+60,-.7,[.04+r*.03,.16+r*.04,.27+r*.05],8)}
   var nc=World.nearestCity(x0+C/2,z0+C/2);
   World.roads(x0,x0+C,z0,z0+C).forEach(function(rd){
     var y=rd.t==="hwy"?.02:rd.t==="city"?0:-.02,w=rd.w,P=rd.pts,N=P.length;
@@ -927,6 +963,7 @@ function updateSound(){
 /* ---------- Etat, commandes, pilote auto drift, GPS & particules ---------- */
 var mode="start"; /* ecran de lancement */
 /* toujours repartir sur la route la plus proche */
+if(!World.inFrance(saveState.x,saveState.z)){saveState.x=0;saveState.z=0}
 var start0=World.nearestRoad(saveState.x,saveState.z),far0=Math.hypot(start0.x-saveState.x,start0.z-saveState.z)>2;
 var me=World.newCar(saveState.car,far0?start0.x:saveState.x,far0?start0.z:saveState.z,far0?start0.h:saveState.yaw);
 me.dmg=saveState.dmg;me.fuel=saveState.fuel>4?saveState.fuel:100;
@@ -1144,6 +1181,7 @@ function findRoute(sx,sz,gx,gz){
     var cx=Math.floor(p[0]/10),cz=Math.floor(p[1]/10);for(var i=-1;i<=1;i++)for(var j=-1;j<=1;j++){var l=G[(cx+i)+","+(cz+j)];if(l)l.forEach(function(o){if(N[o][2]!==ri&&Math.hypot(N[o][0]-p[0],N[o][1]-p[1])<9.5)link(o,id)})}
     (G[cx+","+cz]||(G[cx+","+cz]=[])).push(id)})});
   function near(x,z){var b=0,bd=1e18;for(var i=0;i<N.length;i++){var d=(N[i][0]-x)*(N[i][0]-x)+(N[i][1]-z)*(N[i][1]-z);if(d<bd){bd=d;b=i}}return b}
+  if(!N.length)return null;
   var s=near(sx,sz),t=near(gx,gz),cost=[],from=[],heap=[[0,s]];cost[s]=0;
   function push(it){heap.push(it);var i=heap.length-1;while(i){var p=(i-1)>>1;if(heap[p][0]<=heap[i][0])break;var w=heap[p];heap[p]=heap[i];heap[i]=w;i=p}}
   function pop(){var top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;var i=0;for(;;){var l=i*2+1,r=l+1,m=i;if(l<heap.length&&heap[l][0]<heap[m][0])m=l;if(r<heap.length&&heap[r][0]<heap[m][0])m=r;if(m===i)break;var w=heap[m];heap[m]=heap[i];heap[i]=w;i=m}}return top}
@@ -1449,10 +1487,11 @@ function drawPOIIcon(g,x,y,kind,r){
 }
 
 function drawMapCanvas(g,w,h,scale,cx,cz,rotPlayer,isFull){
-  g.clearRect(0,0,w,h);g.fillStyle="#18301c";g.fillRect(0,0,w,h);
+  g.clearRect(0,0,w,h);g.fillStyle="#0e2236";g.fillRect(0,0,w,h);
   g.save();g.translate(w/2,h/2);if(rotPlayer)g.rotate(me.h);
   var R=Math.hypot(w,h)/2/scale+20,i,j;
   function X(x){return(cx-x)*scale}function Y(z){return(cz-z)*scale}
+  g.fillStyle="#18301c";[World.FRP,World.FRC].forEach(function(P){g.beginPath();P.forEach(function(q,qi){if(qi)g.lineTo(X(q[0]),Y(q[1]));else g.moveTo(X(q[0]),Y(q[1]))});g.closePath();g.fill()});
   var k0=Math.round(cx/World.SP),m0=Math.round(cz/World.SP),n=Math.ceil(R/World.SP)+1,towns=[];
   for(i=-n;i<=n;i++)for(j=-n;j<=n;j++){var c=World.cityAt(k0+i,m0+j);if(c&&abs(c.x-cx)<R+220&&abs(c.z-cz)<R+220){towns.push(c);g.fillStyle=["#4a3f38","#3a3f48","#34464c","#45443a"][c.style];g.beginPath();for(var q=0;q<36;q++){var an=q/36*TAU,rr=World.reach(c,an),px_=X(c.x+cos(an)*rr),py_=Y(c.z+sin(an)*rr);if(q)g.lineTo(px_,py_);else g.moveTo(px_,py_)}g.closePath();g.fill()}}
   var C=World.CELL,detail=scale>.12&&R<900;
@@ -1474,10 +1513,8 @@ function drawMapCanvas(g,w,h,scale,cx,cz,rotPlayer,isFull){
 }
 
 
-var FR={out:[[2.37,51.05],[1.85,50.95],[1.6,50.73],[1.55,50.2],[1.08,49.93],[0.1,49.5],[-1.6,49.67],[-1.85,49.2],[-1.5,48.65],[-2.0,48.65],[-3.45,48.8],[-4.75,48.45],[-4.7,48.03],[-3.4,47.73],[-3.1,47.5],[-2.2,47.28],[-2.15,46.9],[-1.15,46.15],[-1.1,45.6],[-1.2,44.7],[-1.4,43.5],[-1.78,43.35],[-0.7,43.05],[0.7,42.8],[1.45,42.6],[1.75,42.45],[3.17,42.43],[3.03,42.7],[3.1,43.3],[3.7,43.4],[4.5,43.4],[5.35,43.25],[5.95,43.1],[6.75,43.4],[7.27,43.7],[7.5,43.78],[7.0,44.2],[6.85,44.85],[7.05,45.1],[6.8,45.8],[7.0,46.0],[6.1,46.2],[6.45,46.45],[6.95,47.0],[7.6,47.6],[7.55,48.3],[8.2,48.97],[6.37,49.46],[5.8,49.55],[5.4,49.55],[4.85,50.1],[4.15,49.95],[3.6,50.4],[3.2,50.75],[2.6,50.85]],
- cors:[[9.35,42.98],[9.5,42.6],[9.55,42.1],[9.4,41.4],[9.2,41.38],[8.8,41.6],[8.6,42.3],[8.65,42.65],[9.2,42.75]],
- cities:[["Paris",2.35,48.86],["Lyon",4.84,45.76],["Marseille",5.37,43.30],["Toulouse",1.44,43.60],["Nice",7.27,43.70],["Nantes",-1.55,47.22],["Strasbourg",7.75,48.58],["Bordeaux",-0.58,44.84],["Lille",3.06,50.63],["Rennes",-1.68,48.11],["Montpellier",3.88,43.61],["Brest",-4.49,48.39],["Dijon",5.04,47.32],["Clermont-Ferrand",3.08,45.78]]};
-function worldToLonLat(x,z){var lat=48.86+z/111000;return[2.35-x/(111000*Math.cos(lat*Math.PI/180)),lat]}
+var FR=World.FRDATA;
+function worldToLonLat(x,z){return World.toLL(x,z)}
 function drawFranceMap(g){
   var K=.688,PPD=80,C0=[2.25,46.2],z=fullMapPan.zoom,p=worldToLonLat(me.x,me.z);
   var t=Math.min(1,Math.max(0,z-1)),cx=C0[0]+(p[0]-C0[0])*t,cy=C0[1]+(p[1]-C0[1])*t,S=PPD*z;
@@ -1489,9 +1526,9 @@ function drawFranceMap(g){
   function poly(a){g.beginPath();a.forEach(function(q,i){if(i)g.lineTo(PX(q[0]),PY(q[1]));else g.moveTo(PX(q[0]),PY(q[1]))});g.closePath()}
   g.lineJoin="round";g.fillStyle="#26452a";g.strokeStyle="#9fd0a0";g.lineWidth=3;poly(FR.out);g.fill();g.stroke();poly(FR.cors);g.fill();g.stroke();
   g.textAlign="center";g.font="800 "+Math.round(20+z*3)+"px sans-serif";g.lineWidth=4;g.strokeStyle="#000";
-  FR.cities.forEach(function(c){var x=PX(c[1]),y=PY(c[2]);g.fillStyle="#ffd23c";g.beginPath();g.arc(x,y,4+z,0,TAU);g.fill();g.fillStyle="#fff";g.strokeText(c[0],x,y-9);g.fillText(c[0],x,y-9)});
+  FR.cities.slice(0,Math.round(10+z*z*20)).forEach(function(c){var x=PX(c[1]),y=PY(c[2]);g.fillStyle="#ffd23c";g.beginPath();g.arc(x,y,4+z,0,TAU);g.fill();g.fillStyle="#fff";g.strokeText(c[0],x,y-9);g.fillText(c[0],x,y-9)});
   var px=PX(p[0]),py=PY(p[1]);g.save();g.translate(px,py);g.rotate(-me.h);g.fillStyle="#58d0ff";g.strokeStyle="#04101c";g.lineWidth=2;g.beginPath();g.moveTo(0,-13);g.lineTo(9,10);g.lineTo(0,5);g.lineTo(-9,10);g.closePath();g.fill();g.stroke();g.restore();
-  var km=Math.round(Math.hypot(me.x,me.z)/1000);g.textAlign="center";g.fillStyle="#fff";g.strokeStyle="#000";g.lineWidth=4;g.font="800 24px sans-serif";var tx="Vous : "+km+" km de Paris (échelle réelle)";g.strokeText(tx,450,34);g.fillText(tx,450,34);
+  var km=Math.round(Math.hypot(me.x,me.z)*World.FRM/1000);g.textAlign="center";g.fillStyle="#fff";g.strokeStyle="#000";g.lineWidth=4;g.font="800 24px sans-serif";var tx="Vous : "+km+" km de Paris (à vol d'oiseau)";g.strokeText(tx,450,34);g.fillText(tx,450,34);
 }
 function setMapZoom(z){fullMapPan.zoom=Math.max(.4,Math.min(8,z));$("zoomMapBtn").title="x"+fullMapPan.zoom.toFixed(1);renderFullMap()}
 function renderFullMap(){
