@@ -942,6 +942,7 @@ function spawnPart(x,y,z,vx,vy,vz,life,kind){
 }
 function explodeCar(){
   playExplosion();
+  try{if(navigator.vibrate)navigator.vibrate([120,60,200])}catch(e){}
   autoPilot=false;
   for(var i=0;i<80;i++){
     var a=Math.random()*TAU,sp=4+Math.random()*24,up=3+Math.random()*17;
@@ -1353,6 +1354,7 @@ function render(dt){
     target=[me.x+sin(viewAng)*3.5,1.0,me.z+cos(viewAng)*3.5];
   }
   fov=0.98+min(.26,sp*.0032);
+  if(sp>30&&mode==="drive"&&!me.dead){var sh=min(.05,(sp-30)*.0009);cam[0]+=Math.sin(TIME*53)*sh;cam[1]+=Math.sin(TIME*71)*sh}
 
   gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
   gl.viewport(0,0,cv.width,cv.height);
