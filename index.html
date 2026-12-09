@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Brumaire">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache">
 <script>
-var BUILD="2026-12-09-9";
+var BUILD="2026-12-09-10";
 /* mise a jour automatique : l'icone de l'ecran d'accueil garde l'ancienne page en cache, on compare avec la version en ligne */
 (function(){try{if(location.protocol==="file:"||!window.fetch)return;
 fetch(location.pathname+"?nocache="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){
@@ -71,6 +71,7 @@ body.pause #wheelBox,body.dead #wheelBox,body.garageShop #wheelBox{display:none!
 #reset{right:calc(244px + env(safe-area-inset-right))}
 
 @media(max-width:640px){#cam,#reset,#menuBtn,#gpsBtn,#autoBtn{width:44px;font-size:9px}#cam{right:calc(62px + env(safe-area-inset-right))}#autoBtn{right:calc(112px + env(safe-area-inset-right))}#gpsBtn{right:calc(162px + env(safe-area-inset-right))}#reset{right:calc(212px + env(safe-area-inset-right))}#info{max-width:calc(100vw - 134px - 270px);font-size:11px}}
+html.pc #left,html.pc #right,html.pc #wheelBox,html.pc #gas,html.pc #brake,html.pc #hand{display:none}
 /* Carte complete */
 #fullMapOverlay{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(6,10,16,.94);backdrop-filter:blur(10px);z-index:10;padding:12px}
 #fullMapCv{width:min(86vw,68vh,520px);height:min(86vw,68vh,520px);flex:none;border-radius:18px;border:2px solid rgba(255,210,60,.45);background:#0c131d;touch-action:none;cursor:crosshair}
@@ -180,6 +181,14 @@ body.rot #fullMapCv{width:min(78vw,56vh,520px);height:min(78vw,56vh,520px)}body.
       <button id="invSteerBtn">Direction : Normale</button>
       <button id="pauseAutoBtn">Pilote Auto : OFF</button>
       <button id="muteBtn">Son : ON</button>
+    </div>
+  </div>
+  <div class="pauseCard">
+    <div class="pauseSecTitle">Clavier, souris & manette</div>
+    <div style="font-size:12px;line-height:1.55;opacity:.9;text-align:left">
+      <b>Clavier</b> : ZQSD / WASD / flèches = conduire · Espace ou Maj = frein à main (drift) · C caméra · R réparer · M carte · P pilote auto · F plein écran · Échap pause<br>
+      <b>Souris</b> : glisser sur l'écran = tourner la caméra · clic sur les boutons<br>
+      <b>Manette</b> (PS4, PS5, Xbox, Switch…) : stick gauche ou croix = direction · R2 gaz · L2 frein/recul · croix/R1 = frein à main · stick droit = caméra · Triangle caméra · Rond réparer · Carré carte · L1 pilote auto · Options = pause
     </div>
   </div>
   <div class="pauseCard">
@@ -968,7 +977,7 @@ var start0=World.nearestRoad(saveState.x,saveState.z),far0=Math.hypot(start0.x-s
 var me=World.newCar(saveState.car,far0?start0.x:saveState.x,far0?start0.z:saveState.z,far0?start0.h:saveState.yaw);
 me.dmg=saveState.dmg;me.fuel=saveState.fuel>4?saveState.fuel:100;
 var TIME=0,msgT=0,autoPilot=false;
-var body={pitch:0,roll:0,spin:0,prevF:0};
+var body={pitch:0,roll:0,spin:0,prevF:0,a:0};
 var camOrbit={yaw:0,pitch:0.18,userTimer:0},camSmoothH=me.h;
 var parts=[];
 var visited="",lastFuelTickTime=0,routeCheck=0;
@@ -1001,6 +1010,7 @@ function explodeCar(){
   },850);
 }
 
+var stepsN=0,pv={x:0,z:0,h:0,ok:false};
 var held={left:0,right:0,gas:0,brake:0,hand:0},keys={},pad={s:0,t:0,b:0,k:0},padPrev=[];
 var wheelAngle=0,wheelTouchId=null;
 var HOLD=["left","right","gas","brake","hand"];
@@ -1144,30 +1154,48 @@ window.addEventListener("mouseup",function(){mouseDrag=false});
 document.addEventListener("mousedown",function(e){var id=controlAt(e.clientX,e.clientY);if(id){audioOn();if(TAP[id])TAP[id]();else held[id]=1;paint()}});
 document.addEventListener("mouseup",function(){HOLD.forEach(function(k){held[k]=0});paint()});
 
+var KEYMAP={w:"KeyW",z:"KeyW",a:"KeyA",q:"KeyA",s:"KeyS",d:"KeyD"," ":"Space",spacebar:"Space",arrowup:"ArrowUp",up:"ArrowUp",arrowdown:"ArrowDown",down:"ArrowDown",arrowleft:"ArrowLeft",left:"ArrowLeft",arrowright:"ArrowRight",right:"ArrowRight",c:"KeyC",r:"KeyR",m:"KeyM",g:"KeyG",p:"KeyP",f:"KeyF",escape:"Escape",esc:"Escape",shift:"ShiftLeft"};
+/* e.code = touche physique (marche en AZERTY, QWERTY...) ; si le navigateur ne la donne pas on retombe sur e.key */
+function kc(e){var c=e.code;if(c&&c!=="Unidentified")return c;var k=(e.key||"").toLowerCase();return KEYMAP[k]||k}
+var GAMEKEYS={ArrowUp:1,ArrowDown:1,ArrowLeft:1,ArrowRight:1,Space:1};
 window.addEventListener("keydown",function(e){
-  audioOn();keys[e.code]=true;if(e.repeat)return;
-  if(e.code==="KeyC")TAP.cam();
-  if(e.code==="KeyR")TAP.reset();
-  if(e.code==="KeyM"||e.code==="KeyG")toggleFullMap();
-  if(e.code==="KeyP")toggleAutoPilot();
-  if(e.code==="Escape")pauseToggle();
+  var c=kc(e);audioOn();keys[c]=true;
+  var tg=e.target&&e.target.tagName;if(GAMEKEYS[c]&&tg!=="BUTTON"&&tg!=="INPUT"&&tg!=="SELECT"&&e.preventDefault)e.preventDefault();
+  if(e.repeat)return;
+  if(mode==="start"&&(c==="Enter"||c==="Space")){launch();return}
+  if(c==="KeyC")TAP.cam();
+  if(c==="KeyR")TAP.reset();
+  if(c==="KeyM"||c==="KeyG")toggleFullMap();
+  if(c==="KeyP")toggleAutoPilot();
+  if(c==="KeyF")toggleFullscreen();
+  if(c==="Escape")pauseToggle();
 });
-window.addEventListener("keyup",function(e){keys[e.code]=false});
+window.addEventListener("keyup",function(e){keys[kc(e)]=false});
+window.addEventListener("blur",function(){keys={};padPrev=[]});
+document.addEventListener("visibilitychange",function(){if(document.hidden){keys={};release()}});
+function toggleFullscreen(){try{var d=document,el=d.documentElement;if(d.fullscreenElement||d.webkitFullscreenElement){(d.exitFullscreen||d.webkitExitFullscreen).call(d)}else{(el.requestFullscreen||el.webkitRequestFullscreen||function(){}).call(el)}}catch(e){}}
+/* PC : on masque les boutons tactiles de conduite ; si un doigt touche l'ecran ils reviennent */
+(function(){try{if(window.matchMedia&&matchMedia("(hover: hover) and (pointer: fine)").matches)document.documentElement.classList.add("pc");
+  window.addEventListener("touchstart",function(){document.documentElement.classList.remove("pc")},{once:true,passive:true})}catch(e){}})();
 function release(){keys={};touchHeld={};camTouchId=null;wheelTouchId=null;wheelAngle=0;$("wheelRing").style.transform="rotate(0deg)";HOLD.forEach(function(k){held[k]=0});paint()}
 
+function rumble(m,ms){try{var l=navigator.getGamepads?navigator.getGamepads():[];for(var i=0;i<l.length;i++){var g=l[i];if(g&&g.vibrationActuator&&g.vibrationActuator.playEffect){g.vibrationActuator.playEffect("dual-rumble",{duration:ms,strongMagnitude:m,weakMagnitude:m});break}}}catch(e){}}
+window.addEventListener("gamepadconnected",function(){try{say("Manette connectée : gâchette droite = gaz, gauche = frein",3.5)}catch(e){}});
 function readPad(){
-  var l=navigator.getGamepads?navigator.getGamepads():[],g=null;
-  for(var i=0;i<l.length;i++)if(l[i]){g=l[i];break}
-  pad.s=pad.t=pad.b=pad.k=0;if(!g)return;
-  function b(n){return g.buttons[n]&&g.buttons[n].pressed?1:0}
+  var l=navigator.getGamepads?navigator.getGamepads():(navigator.webkitGetGamepads?navigator.webkitGetGamepads():[]),g=null,i;
+  for(i=0;i<l.length;i++)if(l[i]&&l[i].connected!==false){g=l[i];break}
+  pad.s=pad.t=pad.b=pad.k=0;if(!g){padPrev=[];return}
+  function b(n){var x=g.buttons[n];return x&&(x.pressed||x.value>.25)?1:0}
   function hit(n){return b(n)&&!padPrev[n]}
   if(hit(9))pauseToggle();
-  var ax=g.axes[0]||0,rx=g.axes[2]||0;
-  pad.s=abs(ax)<.12?0:ax;
+  var ax=g.axes[0]||0,rx=g.axes[2]||0,dz=.12;
+  var st=abs(ax)<dz?0:(ax<0?-1:1)*Math.pow((abs(ax)-dz)/(1-dz),1.35);
+  if(!st)st=b(15)-b(14);
+  pad.s=st;
   if(abs(rx)>.15){camOrbit.yaw-=rx*0.045;camOrbit.userTimer=2.0}
-  pad.t=b(7);pad.b=b(6);pad.k=b(0)||b(5);
-  if(hit(3))TAP.cam();if(hit(1))TAP.reset();
-  padPrev=Array.prototype.map.call(g.buttons,function(x){return x.pressed});
+  pad.t=b(7)||b(12);pad.b=b(6)||b(13);pad.k=b(0)||b(5);
+  if(hit(3))TAP.cam();if(hit(1))TAP.reset();if(hit(2))toggleFullMap();if(hit(4))toggleAutoPilot();
+  padPrev=Array.prototype.map.call(g.buttons,function(x){return x.pressed||x.value>.25});
 }
 
 /* Pilote automatique qui suit les routes / GPS et drift dans les virages */
@@ -1215,7 +1243,7 @@ function currentInput(){
   var d=mode==="drive"&&!me.dead&&$("fullMapOverlay").style.display!=="flex";
   if(!d)return{t:0,b:0,k:0,s:0};
   /* toucher le volant ou le frein reprend la main */
-  if(autoPilot&&(held.left||held.right||held.brake||held.hand||pad.b||abs(pad.s)>.4||keys.KeyS||keys.KeyA||keys.KeyD||keys.ArrowLeft||keys.ArrowRight||keys.ArrowDown)){autoPilot=false;say("Pilote auto désactivé : tu reprends la main",2.2);show()}
+  if(autoPilot&&(held.left||held.right||held.brake||held.hand||pad.b||abs(pad.s)>.4||keys.KeyS||keys.KeyA||keys.KeyD||keys.ArrowLeft||keys.ArrowRight||keys.ArrowDown||keys.ShiftLeft||keys.Space)){autoPilot=false;say("Pilote auto désactivé : tu reprends la main",2.2);show()}
   if(autoPilot)return computeAutoInput();
   var steerSrc=saveState.ctrl===1?wheelAngle:((held.right||keys.KeyD||keys.ArrowRight?1:0)-(held.left||keys.KeyA||keys.ArrowLeft?1:0));
   var s=clamp(steerSrc+pad.s,-1,1);
@@ -1223,7 +1251,7 @@ function currentInput(){
   return{
     t:(held.gas||pad.t||keys.KeyW||keys.ArrowUp)?1:0,
     b:(held.brake||pad.b||keys.KeyS||keys.ArrowDown)?1:0,
-    k:(held.hand||pad.k||keys.Space)?1:0,
+    k:(held.hand||pad.k||keys.Space||keys.ShiftLeft||keys.ShiftRight)?1:0,
     s:s
   };
 }
@@ -1233,8 +1261,9 @@ var acc=0;
 function advance(dt){
   TIME+=dt;
   if(mode==="drive"){
-    acc+=min(dt,.1);
+    acc+=min(dt,.1);stepsN=0;
     while(acc>=World.DT){
+      pv.x=me.x;pv.z=me.z;pv.h=me.h;pv.ok=true;stepsN++;
       var wasDead=me.dead;
       var prevSpd=Math.hypot(me.vx,me.vz);
       var hit=World.step(me,currentInput());
@@ -1249,7 +1278,7 @@ function advance(dt){
         for(var i=0;i<min(16,hit);i++){
           spawnPart(me.x+sin(me.h)*1.8,0.8,me.z+cos(me.h)*1.8,(Math.random()-.5)*10,2+Math.random()*5,(Math.random()-.5)*10,0.45,1);
         }
-        body.pitch+=0.035;
+        body.pitch+=0.035;rumble(min(1,hit/22),200);
       }
       if(!wasDead&&me.dead)explodeCar();
       acc-=World.DT;
@@ -1303,7 +1332,8 @@ function advance(dt){
   }
 
   var f=me.vx*sin(me.h)+me.vz*cos(me.h);
-  var a=clamp((f-body.prevF)/max(dt,.001),-25,25);body.prevF=f;
+  if(stepsN>0){body.a=clamp((f-body.prevF)/(stepsN*World.DT),-25,25);body.prevF=f}
+  var a=body.a||0;
   var sm=min(1,dt*7);
   body.pitch+=(clamp(-a*.0022,-.045,.045)-body.pitch)*sm;
   body.roll+=(clamp(-me.st*f*.0016,-.05,.05)-body.roll)*sm;
@@ -1403,7 +1433,6 @@ function render(dt){
     target=[me.x+sin(viewAng)*3.5,1.0,me.z+cos(viewAng)*3.5];
   }
   fov=0.98+min(.26,sp*.0032);
-  if(sp>30&&mode==="drive"&&!me.dead){var sh=min(.05,(sp-30)*.0009);cam[0]+=Math.sin(TIME*53)*sh;cam[1]+=Math.sin(TIME*71)*sh}
 
   gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
   gl.viewport(0,0,cv.width,cv.height);
@@ -1777,7 +1806,12 @@ function adaptQ(dt){
 function frame(now){
   requestAnimationFrame(frame);
   var dt=last?clamp((now-last)/1000,0,.1):.016;last=now;
-  readPad();advance(dt);render(dt);updateSound();
+  readPad();advance(dt);
+  /* affichage interpole entre deux pas physiques : plus aucun a-coup, meme a 120 Hz */
+  var ix=me.x,iz=me.z,ih=me.h;
+  if(mode==="drive"&&pv.ok){var al=clamp(acc/World.DT,0,1),ddx=me.x-pv.x,ddz=me.z-pv.z;
+    if(ddx*ddx+ddz*ddz<400){me.x=pv.x+ddx*al;me.z=pv.z+ddz*al;var dh=me.h-pv.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));me.h=pv.h+dh*al}}
+  render(dt);me.x=ix;me.z=iz;me.h=ih;updateSound();
   adaptQ(dt);
   hudT-=dt;if(mode==="drive"&&hudT<=0){hudT=.1;updateHud()}
 }
