@@ -6,6 +6,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Brumaire">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache">
+<script>
+var BUILD="2026-12-09-3";
+/* mise a jour automatique : l'icone de l'ecran d'accueil garde l'ancienne page en cache, on compare avec la version en ligne */
+(function(){try{if(location.protocol==="file:"||!window.fetch)return;
+fetch(location.pathname+"?nocache="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){
+var m=t.match(/var BUILD="([^"]+)"/);if(!m||m[1]===BUILD)return;
+var k="upd_"+m[1];if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1");
+location.replace(location.pathname+"?v="+m[1]);}).catch(function(){});}catch(e){}})();
+</script>
 <meta name="theme-color" content="#090d14">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='38' fill='%230b1018'/%3E%3Ccircle cx='90' cy='90' r='58' fill='none' stroke='%23ffd23c' stroke-width='10'/%3E%3Cpath d='M48 106 Q90 66 132 106' fill='none' stroke='%2358d0ff' stroke-width='9' stroke-linecap='round'/%3E%3Ctext x='90' y='152' text-anchor='middle' fill='%23fff' font-family='sans-serif' font-weight='900' font-size='22'%3EBRUMAIRE%3C/text%3E%3C/svg%3E">
 <title>Brumaire Horizon</title>
@@ -203,7 +213,7 @@ body.rot #fullMapCv{width:min(68vw,48vh,520px);height:min(68vw,48vh,520px)}
   </div>
 </div>
 
-<div id="splash"><div class="road"></div><h1>BRUMAIRE<br><span>HORIZON</span></h1><div id="load"><i></i></div><button id="play">TOUCHE POUR JOUER</button><p>Tiens ton téléphone à l'horizontale</p></div>
+<div id="splash"><div class="road"></div><h1>BRUMAIRE<br><span>HORIZON</span></h1><div id="load"><i></i></div><button id="play">TOUCHE POUR JOUER</button><p>Tiens ton téléphone à l'horizontale</p><p id="ver" style="opacity:.5;font-size:11px"></p></div><script>document.getElementById("ver").textContent="Version "+BUILD</script>
 <div id="probe"></div>
 
 <script>
